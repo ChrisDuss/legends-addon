@@ -298,6 +298,7 @@ public final class UpdateManager {
             }
 
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            deleteMovedJars(movedJars);
             return false;
         } catch (IOException exception) {
             rollbackMovedJars(movedJars);
@@ -391,6 +392,10 @@ public final class UpdateManager {
             builder.append("move /Y ").append(quoteWindowsPath(stagedJar)).append(' ')
                     .append(quoteWindowsPath(target)).append(" >NUL\r\n");
             builder.append("if errorlevel 1 exit /B 1\r\n");
+            for (MovedJar movedJar : jarsToMove) {
+                builder.append("del /F /Q ").append(quoteWindowsPath(movedJar.disabledPath()))
+                        .append(" >NUL 2>NUL\r\n");
+            }
             builder.append("rmdir /S /Q ").append(quoteWindowsPath(stagingDir)).append(" >NUL 2>NUL\r\n");
         } else {
             builder.append("#!/bin/sh\n");
@@ -403,6 +408,9 @@ public final class UpdateManager {
             }
             builder.append("mv -f ").append(quoteShellPath(stagedJar)).append(' ')
                     .append(quoteShellPath(target)).append(" || exit 1\n");
+            for (MovedJar movedJar : jarsToMove) {
+                builder.append("rm -f ").append(quoteShellPath(movedJar.disabledPath())).append("\n");
+            }
             builder.append("rm -rf ").append(quoteShellPath(stagingDir)).append("\n");
         }
 
@@ -467,6 +475,16 @@ public final class UpdateManager {
             suffix++;
         }
         return disabledPath;
+    }
+
+    private static void deleteMovedJars(List<MovedJar> movedJars) {
+        for (MovedJar movedJar : movedJars) {
+            try {
+                Files.deleteIfExists(movedJar.disabledPath());
+            } catch (IOException exception) {
+                LegendsAddon.LOGGER.warn("Could not delete disabled mod jar {}", movedJar.disabledPath(), exception);
+            }
+        }
     }
 
     private static void rollbackMovedJars(List<MovedJar> movedJars) {
