@@ -176,7 +176,7 @@ public class HudEditorScreen extends Screen {
             new KeybindRow("Open Wardrobe", () -> Keybinds.OPEN_WARDROBE),
             new KeybindRow("Open Bestiary", () -> Keybinds.OPEN_BESTIARY),
             new KeybindRow("Open Bazaar", ()-> Keybinds.OPEN_BAZAAR),
-            new KeybindRow("Open Bazaar", ()-> Keybinds.OPEN_DAILY)
+            new KeybindRow("Open Daily", ()-> Keybinds.OPEN_DAILY)
     );
 
     private final Screen parent;
@@ -203,6 +203,7 @@ public class HudEditorScreen extends Screen {
     private boolean profileDropdownOpen = false;
     private int profileDropdownScroll = 0;
     private EditorTheme activeTheme = EditorTheme.DEFAULT;
+    private String resourcePackCacheUpdateStatus = "";
     private int settingsCursorY = 0;
     private int settingsScroll = 0;
     private int settingsMaxScroll = 0;
@@ -685,6 +686,13 @@ public class HudEditorScreen extends Screen {
 
             if (serverPackCacheToggleButtonBounds().contains(mouseX, mouseY)) {
                 ServerResourcePackCache.setEnabled(!ServerResourcePackCache.isEnabled());
+                themeDropdownOpen = false;
+                return true;
+            }
+
+            if (serverPackCacheUpdateButtonBounds().contains(mouseX, mouseY)) {
+                ServerResourcePackCache.UpdateResult result = ServerResourcePackCache.updateSavedCandidateFromLatestLog(client);
+                resourcePackCacheUpdateStatus = result.message();
                 themeDropdownOpen = false;
                 return true;
             }
@@ -1262,6 +1270,44 @@ public class HudEditorScreen extends Screen {
         );
         ctx.drawText(textRenderer, "Uses verified cached packs.", cacheRowBounds.x, cacheRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
 
+        Rect cacheUpdateRowBounds = serverPackCacheUpdateRowBounds();
+        Rect cacheUpdateButtonBounds = serverPackCacheUpdateButtonBounds();
+        boolean cacheUpdateHovered = cacheUpdateButtonBounds.contains(mouseX, mouseY);
+
+        ctx.drawText(textRenderer, "Pack metadata", cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        if (useMinecraftTheme()) {
+            drawMinecraftButton(ctx, cacheUpdateButtonBounds, cacheUpdateHovered, false);
+        } else {
+            ctx.fill(
+                    cacheUpdateButtonBounds.x,
+                    cacheUpdateButtonBounds.y,
+                    cacheUpdateButtonBounds.right(),
+                    cacheUpdateButtonBounds.bottom(),
+                    cacheUpdateHovered ? BUTTON_FILL_HOVER_COLOR : BUTTON_FILL_COLOR
+            );
+            drawBorder(
+                    ctx,
+                    cacheUpdateButtonBounds.x,
+                    cacheUpdateButtonBounds.y,
+                    cacheUpdateButtonBounds.width,
+                    cacheUpdateButtonBounds.height,
+                    cacheUpdateHovered ? BUTTON_BORDER_HOVER_COLOR : UI_BORDER_DARK
+            );
+        }
+        String updateLabel = "Update Cache";
+        ctx.drawText(
+                textRenderer,
+                updateLabel,
+                cacheUpdateButtonBounds.x + Math.max(0, (cacheUpdateButtonBounds.width - textRenderer.getWidth(updateLabel)) / 2),
+                cacheUpdateButtonBounds.y + 4,
+                useMinecraftTheme() ? minecraftTextColor(cacheUpdateHovered, false) : UI_BUTTON_TEXT_COLOR,
+                false
+        );
+        String updateStatus = resourcePackCacheUpdateStatus.isBlank()
+                ? "Uses last verified LegendsRPG download log entry."
+                : resourcePackCacheUpdateStatus;
+        ctx.drawText(textRenderer, trimToWidth(updateStatus, cacheUpdateRowBounds.width), cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
+
         Rect clientCacheRowBounds = clientRenderCacheToggleRowBounds();
         Rect clientCacheValueBounds = jumpscareToggleButtonBounds();
         boolean clientCacheHovered = clientCacheValueBounds.contains(mouseX, mouseY);
@@ -1445,9 +1491,21 @@ public class HudEditorScreen extends Screen {
         return new Rect(valueX, valueY, GENERAL_TOGGLE_W, GENERAL_TOGGLE_H);
     }
 
-    private Rect clientRenderCacheToggleRowBounds() {
+    private Rect serverPackCacheUpdateRowBounds() {
         Rect panel = generalPanelBounds();
         return new Rect(panel.x + 18, panel.y + 162, panel.width - 36, GENERAL_ROW_H);
+    }
+
+    private Rect serverPackCacheUpdateButtonBounds() {
+        Rect rowBounds = serverPackCacheUpdateRowBounds();
+        int valueX = rowBounds.right() - GENERAL_DROPDOWN_W;
+        int valueY = rowBounds.y + (rowBounds.height - GENERAL_TOGGLE_H) / 2;
+        return new Rect(valueX, valueY, GENERAL_DROPDOWN_W, GENERAL_TOGGLE_H);
+    }
+
+    private Rect clientRenderCacheToggleRowBounds() {
+        Rect panel = generalPanelBounds();
+        return new Rect(panel.x + 18, panel.y + 194, panel.width - 36, GENERAL_ROW_H);
     }
 
     private Rect jumpscareToggleButtonBounds() {

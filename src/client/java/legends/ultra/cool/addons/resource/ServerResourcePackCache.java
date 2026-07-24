@@ -51,14 +51,13 @@ public final class ServerResourcePackCache {
 
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (preloadAttempted) {
-                return;
-            }
-            preloadAttempted = true;
             if (!isEnabled()) {
                 return;
             }
-            preloadBestCachedPack(client);
+            if (!preloadAttempted) {
+                preloadAttempted = true;
+                preloadBestCachedPack(client);
+            }
         });
     }
 
@@ -74,8 +73,8 @@ public final class ServerResourcePackCache {
 
         UUID id = packet.id();
         Optional<Candidate> savedPreloadCandidate = savedPreloadCandidate(client);
-        if (savedPreloadCandidate.isPresent() && savedPreloadCandidate.get().hash().equals(hash)) {
-            markActive(client, savedPreloadCandidate.get().id(), hash);
+        if (savedPreloadCandidate.isPresent() && savedPreloadCandidate.get().equals(new Candidate(id, hash))) {
+            markActive(client, id, hash);
             sendLoaded(connection, id);
             return true;
         }
@@ -174,6 +173,32 @@ public final class ServerResourcePackCache {
             PENDING_HASHES.clear();
             SERVER_PACK_IDS.clear();
         }
+    }
+
+    public static UpdateResult updateSavedCandidateFromLatestLog(MinecraftClient client) {
+        if (client == null) {
+            return new UpdateResult(false, "Minecraft client unavailable.");
+        }
+
+        if (!AddonServerGate.isOnLegendsServer()) {
+            return new UpdateResult(false, "Join LegendsRPG first.");
+        }
+
+        Optional<Candidate> latest = latestLogCandidate(client);
+        if (latest.isEmpty()) {
+            return new UpdateResult(false, "No verified pack found in downloads log.");
+        }
+
+        Candidate candidate = latest.get();
+        Optional<Candidate> saved = savedCandidate(client);
+        markActive(client, candidate.id(), candidate.hash());
+
+        if (saved.isPresent() && saved.get().equals(candidate)) {
+            return new UpdateResult(true, "Cache metadata already current.");
+        }
+
+        LegendsAddon.LOGGER.info("Updated cached server resource pack metadata to {} ({})", candidate.hash(), candidate.id());
+        return new UpdateResult(true, "Updated cache to " + candidate.hash().substring(0, 8) + ".");
     }
 
     private static void preloadBestCachedPack(MinecraftClient client) {
@@ -356,5 +381,8 @@ public final class ServerResourcePackCache {
     }
 
     private record Candidate(UUID id, String hash) {
+    }
+
+    public record UpdateResult(boolean success, String message) {
     }
 }
