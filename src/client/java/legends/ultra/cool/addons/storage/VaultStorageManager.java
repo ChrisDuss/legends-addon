@@ -448,8 +448,7 @@ public final class VaultStorageManager {
             return true;
         }
 
-        return screen instanceof HandledScreen<?> handledScreen
-                && (isStorageMenuScreen(handledScreen) || isVaultScreen(handledScreen, -1));
+        return screen instanceof HandledScreen<?> handledScreen && (isStorageMenuScreen(handledScreen));
     }
 
     public static boolean clickStorageMenuVault(
