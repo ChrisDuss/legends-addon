@@ -6,6 +6,7 @@ import legends.ultra.cool.addons.hud.widget.CounterWidget;
 import legends.ultra.cool.addons.hud.widget.ItemPickupTracker;
 import legends.ultra.cool.addons.hud.widget.MobKillTracker;
 import legends.ultra.cool.addons.hud.widget.TimerWidget;
+import legends.ultra.cool.addons.hud.widget.otherTypes.BetterDialogueWidget;
 import legends.ultra.cool.addons.overlay.ContainerOverlay;
 import legends.ultra.cool.addons.storage.VaultStorageManager;
 import legends.ultra.cool.addons.util.AddonServerGate;
@@ -79,6 +80,7 @@ public class ClientTickHandler {
             }
 
             VaultStorageManager.tick(client);
+            BetterDialogueWidget.tickAutoPan(client);
             wasOpen = isContainerOpen;
         });
     }

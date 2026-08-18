@@ -167,6 +167,7 @@ public class HudEditorScreen extends Screen {
     private static final String CONTAINER_VALUE_WIDGET_ICON_PATH = "textures/icon/container_value_icon.png";
     private static final String ITEM_TRACKER_ICON_PATH = "textures/icon/item_tracker_icon.png";
     private static final String MOB_TRACKER_ICON_PATH = "textures/icon/mob_tracker_icon.png";
+    private static final String BETTER_DIALOGUE_ICON_PATH = "textures/icon/better_dialogue_icon.png";
 
     private final List<KeybindRow> keybindRows = List.of(
             new KeybindRow("Open editor", () -> Keybinds.OPEN_EDITOR),
@@ -3227,6 +3228,7 @@ public class HudEditorScreen extends Screen {
             case "Container Value" -> CONTAINER_VALUE_WIDGET_ICON_PATH;
             case "Pickup Tracker" -> ITEM_TRACKER_ICON_PATH;
             case "Mob Tracker" -> MOB_TRACKER_ICON_PATH;
+            case "Better Dialogue" -> BETTER_DIALOGUE_ICON_PATH;
             default -> "";
         };
     }

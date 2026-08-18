@@ -1,6 +1,7 @@
 package legends.ultra.cool.addons.mixin.client;
 
 import legends.ultra.cool.addons.hud.widget.CooldownDisplay;
+import legends.ultra.cool.addons.hud.widget.otherTypes.BetterDialogueWidget;
 import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.hud.MessageIndicator;
 import net.minecraft.network.message.MessageSignatureData;
@@ -26,6 +27,14 @@ public abstract class ChatHudMixin {
     ) {
         boolean serverMessage = Objects.equals(MessageIndicator.system(), indicator)
                 || Objects.equals(MessageIndicator.singlePlayer(), indicator);
-        CooldownDisplay.captureChatMessage(message, serverMessage);
+        boolean triggeredCooldown = CooldownDisplay.captureChatMessage(message, serverMessage);
+        if (triggeredCooldown) {
+            return;
+        }
+
+        if (!BetterDialogueWidget.isEnabledGlobal()) return;
+        if (!BetterDialogueWidget.isNpcMessage(message)) return;
+
+        BetterDialogueWidget.captureNpcMessage(message);
     }
 }

@@ -21,6 +21,7 @@
     "ItemCooldownEntryAccessor",
     "ItemCooldownManagerAccessor",
     "ItemStackTooltipMixin",
+    "KeyboardInputDialogueLockMixin",
     "LivingEntityStatusMixin",
     "MinecraftClientInputMixin",
     "ScreenTooltipMixin",

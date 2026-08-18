@@ -2,23 +2,20 @@ package legends.ultra.cool.addons;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.data.AddonConfigPaths;
+import legends.ultra.cool.addons.dialogue.BetterDialogueManager;
 import legends.ultra.cool.addons.events.ClientTickHandler;
 import legends.ultra.cool.addons.events.WorldJoinLeaveHandler;
 import legends.ultra.cool.addons.hud.HudManager;
 import legends.ultra.cool.addons.hud.HudRenderer;
 import legends.ultra.cool.addons.hud.HudWidget;
 import legends.ultra.cool.addons.hud.widget.*;
-import legends.ultra.cool.addons.hud.widget.otherTypes.ContainerValueWidget;
-import legends.ultra.cool.addons.hud.widget.otherTypes.NameplateWidget;
-import legends.ultra.cool.addons.hud.widget.otherTypes.UIToggle;
-import legends.ultra.cool.addons.hud.widget.otherTypes.VaultBrowserWidget;
+import legends.ultra.cool.addons.hud.widget.otherTypes.*;
 import legends.ultra.cool.addons.input.Keybinds;
 import legends.ultra.cool.addons.overlay.ContainerOverlay;
 import legends.ultra.cool.addons.resource.ServerResourcePackCache;
 import legends.ultra.cool.addons.storage.VaultStorageManager;
 import legends.ultra.cool.addons.util.Jumpscare;
 import legends.ultra.cool.addons.update.UpdateManager;
-// import legends.ultra.cool.addons.storage.WardrobeManager;
 import net.fabricmc.api.ClientModInitializer;
 
 
@@ -32,7 +29,6 @@ public class LegendsAddonClient implements ClientModInitializer {
         WidgetConfigManager.load();
 
 
-
         HudRenderer.init();
         Keybinds.init();
         WorldJoinLeaveHandler.init();
@@ -42,6 +38,7 @@ public class LegendsAddonClient implements ClientModInitializer {
         UpdateManager.init();
         ServerResourcePackCache.init();
         Jumpscare.init();
+
 
         TextWidget textWidget = new TextWidget(10, 10);
         CounterWidget counterWidget = new CounterWidget(10, 30);
@@ -56,6 +53,7 @@ public class LegendsAddonClient implements ClientModInitializer {
         ContainerValueWidget containerValueWidget = new ContainerValueWidget();
         ItemPickupTracker itemPickupTracker = new ItemPickupTracker(10, 100);
         MobKillTracker mobKillTracker = new MobKillTracker(10, 120);
+        BetterDialogueWidget betterDialogueWidget = new BetterDialogueWidget();
 
 //        addWidget(textWidget);
 //        addWidget(counterWidget);
@@ -70,6 +68,7 @@ public class LegendsAddonClient implements ClientModInitializer {
         addWidget(containerValueWidget);
         addWidget(itemPickupTracker);
         addWidget(mobKillTracker);
+        addWidget(betterDialogueWidget);
     }
 
     public void addWidget(HudWidget w) {
