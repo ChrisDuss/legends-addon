@@ -1,8 +1,7 @@
 package legends.ultra.cool.addons.hud;
 
 import legends.ultra.cool.addons.util.AddonServerGate;
-import net.minecraft.client.gui.DrawContext;
-
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +36,7 @@ public abstract class HudWidget {
         enabled = !enabled;
     }
 
-    public abstract void render(DrawContext context);
+    public abstract void render(GuiGraphicsExtractor context);
     public abstract double getWidth();
     public abstract double getHeight();
 
@@ -230,11 +229,11 @@ public abstract class HudWidget {
         }
     }
 
-    protected void drawBorder(DrawContext ctx, int x, int y, int w, int h, int color) {
-        ctx.drawVerticalLine(x, y, y + h, color);
-        ctx.drawVerticalLine(x + w, y, y + h, color);
-        ctx.drawHorizontalLine(x, x + w, y, color);
-        ctx.drawHorizontalLine(x, x + w, y + h, color);
+    protected void drawBorder(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int color) {
+        ctx.verticalLine(x, y, y + h, color);
+        ctx.verticalLine(x + w, y, y + h, color);
+        ctx.horizontalLine(x, x + w, y, color);
+        ctx.horizontalLine(x, x + w, y + h, color);
     }
 
 }

@@ -2,9 +2,8 @@ package legends.ultra.cool.addons.hud.widget;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.List;
 
 public class CounterWidget extends HudWidget {
@@ -35,8 +34,8 @@ public class CounterWidget extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
 
         final String w = getName();
         boolean bgToggle = WidgetConfigManager.getBool(w, "bgToggle", true);
@@ -46,8 +45,8 @@ public class CounterWidget extends HudWidget {
         int textColor = WidgetConfigManager.getInt(w, "textColor", 0xFFFFFFFF);
 
         String text = "Time: " + value;
-        int width = client.textRenderer.getWidth(text);
-        int height = client.textRenderer.fontHeight;
+        int width = client.font.width(text);
+        int height = client.font.lineHeight;
 
         if (bgToggle) {
             context.fill((int) (x - 3), (int) (y - 3), (int) (x + width + 2), (int) (y + height + 2), bgColor);
@@ -57,17 +56,17 @@ public class CounterWidget extends HudWidget {
             drawBorder(context, (int) (x - 3), (int) (y - 3), width + 5, height + 5, brdColor);
         }
 
-        context.drawText(client.textRenderer, text, (int) x, (int) y + 1, textColor, !bgToggle);
+        context.text(client.font, text, (int) x, (int) y + 1, textColor, !bgToggle);
     }
 
     @Override
     public double getWidth() {
-        return MinecraftClient.getInstance().textRenderer.getWidth("Time: " + value);
+        return Minecraft.getInstance().font.width("Time: " + value);
     }
 
     @Override
     public double getHeight() {
-        return MinecraftClient.getInstance().textRenderer.fontHeight;
+        return Minecraft.getInstance().font.lineHeight;
     }
 
     @Override

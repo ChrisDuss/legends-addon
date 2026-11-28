@@ -1,10 +1,10 @@
 package legends.ultra.cool.addons.mixin.client;
 
 import legends.ultra.cool.addons.util.ContainerValueScanner;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,9 +16,9 @@ import java.util.List;
 public abstract class ScreenTooltipMixin {
     @Inject(method = "getTooltipFromItem", at = @At("RETURN"), cancellable = true)
     private static void legends$addStackSellValueTotal(
-            MinecraftClient client,
+            Minecraft client,
             ItemStack stack,
-            CallbackInfoReturnable<List<Text>> cir
+            CallbackInfoReturnable<List<Component>> cir
     ) {
         cir.setReturnValue(ContainerValueScanner.withTotalSellValue(client, stack, cir.getReturnValue()));
     }

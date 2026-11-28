@@ -7,8 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.MinecraftClient;
-
+import net.minecraft.client.Minecraft;
 import java.io.Reader;
 import java.io.Writer;
 import java.lang.reflect.Type;
@@ -805,27 +804,27 @@ public final class WidgetConfigManager {
     }
 
     private static double getScaledWidth() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 1d;
         }
-        return Math.max(1, client.getWindow().getScaledWidth());
+        return Math.max(1, client.getWindow().getGuiScaledWidth());
     }
 
     private static double getScaledHeight() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.getWindow() == null) {
             return 1d;
         }
-        return Math.max(1, client.getWindow().getScaledHeight());
+        return Math.max(1, client.getWindow().getGuiScaledHeight());
     }
 
     private static boolean hasUsableWindowSize() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         return client != null
                 && client.getWindow() != null
-                && client.getWindow().getScaledWidth() > 1
-                && client.getWindow().getScaledHeight() > 1;
+                && client.getWindow().getGuiScaledWidth() > 1
+                && client.getWindow().getGuiScaledHeight() > 1;
     }
 
     private static boolean isOffscreen(HudWidget widget, double x, double y) {

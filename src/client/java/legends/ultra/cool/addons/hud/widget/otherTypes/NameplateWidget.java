@@ -3,8 +3,7 @@ package legends.ultra.cool.addons.hud.widget.otherTypes;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudWidget;
 import legends.ultra.cool.addons.util.AddonServerGate;
-import net.minecraft.client.gui.DrawContext;
-
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.List;
 
 public class NameplateWidget extends HudWidget {
@@ -52,7 +51,7 @@ public class NameplateWidget extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
+    public void render(GuiGraphicsExtractor context) {
         // Intentionally empty: this widget is just a toggle/config handle
     }
 

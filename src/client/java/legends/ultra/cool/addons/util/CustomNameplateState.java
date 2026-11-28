@@ -1,20 +1,20 @@
 package legends.ultra.cool.addons.util;
 
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 
 public interface CustomNameplateState {
-    Text legends$getCustomNameplate();
-    void legends$setCustomNameplate(Text text);
+    Component legends$getCustomNameplate();
+    void legends$setCustomNameplate(Component text);
 
-    Vec3d legends$getCustomNameplatePos();
-    void legends$setCustomNameplatePos(Vec3d pos);
+    Vec3 legends$getCustomNameplatePos();
+    void legends$setCustomNameplatePos(Vec3 pos);
 
-    Text legends$getCustomNameText();
-    void legends$setCustomNameText(Text text);
+    Component legends$getCustomNameText();
+    void legends$setCustomNameText(Component text);
 
-    Text legends$getCustomStatsText();
-    void legends$setCustomStatsText(Text text);
+    Component legends$getCustomStatsText();
+    void legends$setCustomStatsText(Component text);
 
     double legends$getHealth();
     void legends$setHealth(double value);

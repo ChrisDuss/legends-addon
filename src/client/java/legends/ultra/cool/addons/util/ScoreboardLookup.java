@@ -1,10 +1,10 @@
 package legends.ultra.cool.addons.util;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
-import net.minecraft.scoreboard.ScoreboardEntry;
-import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
+import net.minecraft.world.scores.Scoreboard;
 
 public final class ScoreboardLookup {
 
@@ -15,20 +15,20 @@ public final class ScoreboardLookup {
      * anywhere (case-insensitive).
      */
     public static boolean sidebarContains(String needle) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return false;
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null) return false;
 
-        Scoreboard scoreboard = client.world.getScoreboard();
+        Scoreboard scoreboard = client.level.getScoreboard();
 
         // This is the objective shown on the RIGHT side of the screen
-        ScoreboardObjective sidebar =
-                scoreboard.getObjectiveForSlot(ScoreboardDisplaySlot.SIDEBAR);
+        Objective sidebar =
+                scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
 
         if (sidebar == null) return false;
 
         String search = needle.toLowerCase();
 
-        for (ScoreboardEntry entry : scoreboard.getScoreboardEntries(sidebar)) {
+        for (PlayerScoreEntry entry : scoreboard.listPlayerScores(sidebar)) {
             String line =
                     entry.display() != null
                             ? entry.display().getString()

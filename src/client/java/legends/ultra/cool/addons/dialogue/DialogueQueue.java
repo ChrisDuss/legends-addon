@@ -1,15 +1,15 @@
 package legends.ultra.cool.addons.dialogue;
 
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 
 public class DialogueQueue {
     private final String speakerName;
     private final int targetEntityId;
     private final LivingEntity target;
-    private final Text message;
+    private final Component message;
 
-    public DialogueQueue(String speakerName, int targetEntityId, LivingEntity t, Text m) {
+    public DialogueQueue(String speakerName, int targetEntityId, LivingEntity t, Component m) {
         this.speakerName = speakerName;
         this.targetEntityId = targetEntityId;
         target  = t;
@@ -28,7 +28,7 @@ public class DialogueQueue {
         return target;
     }
 
-    public Text getMessage() {
+    public Component getMessage() {
         return message;
     }
 }

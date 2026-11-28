@@ -7,11 +7,11 @@ import legends.ultra.cool.addons.util.ContainerValueScanner;
 import legends.ultra.cool.addons.util.ContainerScan;
 import legends.ultra.cool.addons.util.UiVisibility;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 public final class ContainerOverlay {
     private static final String FORAGING_TREE_TITLE = "foraging tree";
@@ -22,7 +22,7 @@ public final class ContainerOverlay {
     }
 
     private static Identifier texture =
-            Identifier.of(LegendsAddon.MOD_ID, TIER_ONE_TEXTURE);
+            Identifier.fromNamespaceAndPath(LegendsAddon.MOD_ID, TIER_ONE_TEXTURE);
 
 
     public static void init() {
@@ -30,7 +30,7 @@ public final class ContainerOverlay {
 
             // Draw BEFORE the screen finishes (tooltips are later)
             ScreenEvents.afterBackground(screen).register((scr, ctx, mouseX, mouseY, delta) -> {
-                if (!(scr instanceof HandledScreen<?> hs)) return;
+                if (!(scr instanceof AbstractContainerScreen<?> hs)) return;
 
                 if (shouldOverlay(hs)) {
                     drawOverlay(hs, ctx);
@@ -45,22 +45,22 @@ public final class ContainerOverlay {
 
 
     public static void setTexture(String texturePath) {
-        texture = Identifier.of(LegendsAddon.MOD_ID, texturePath);
+        texture = Identifier.fromNamespaceAndPath(LegendsAddon.MOD_ID, texturePath);
     }
 
     /**
      * Decide which container(s) get the overlay
      */
-    private static boolean shouldOverlay(HandledScreen<?> hs) {
+    private static boolean shouldOverlay(AbstractContainerScreen<?> hs) {
         return AddonServerGate.shouldRunOnCurrentServer() && !UiVisibility.isHudHidden() && hasTitle(hs, FORAGING_TREE_TITLE);
     }
 
     /**
      * Draw a texture on top of the container background area
      */
-    private static void drawOverlay(HandledScreen<?> hs, DrawContext ctx) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.currentScreen instanceof HandledScreen<?> screen) {
+    private static void drawOverlay(AbstractContainerScreen<?> hs, GuiGraphicsExtractor ctx) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.gui.screen() instanceof AbstractContainerScreen<?> screen) {
             HandledScreenAccessor acc = (HandledScreenAccessor) screen;
 
             int guiX = acc.legends$getX();
@@ -74,7 +74,7 @@ public final class ContainerOverlay {
 
 
             // This draws the whole texture stretched to w/h.
-            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, w, h);
+            ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, w, h);
         }
     }
 
@@ -84,8 +84,8 @@ public final class ContainerOverlay {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!(client.currentScreen instanceof HandledScreen<?> hs) || !hasTitle(hs, FORAGING_TREE_TITLE)) {
+        Minecraft client = Minecraft.getInstance();
+        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> hs) || !hasTitle(hs, FORAGING_TREE_TITLE)) {
             setTexture(TIER_ONE_TEXTURE);
             return;
         }
@@ -103,7 +103,7 @@ public final class ContainerOverlay {
         }
     }
 
-    private static boolean hasTitle(HandledScreen<?> hs, String expectedTitle) {
+    private static boolean hasTitle(AbstractContainerScreen<?> hs, String expectedTitle) {
         return hs.getTitle().getString().toLowerCase().contains(expectedTitle);
     }
 
@@ -112,8 +112,8 @@ public final class ContainerOverlay {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!(client.currentScreen instanceof HandledScreen<?> hs) || !hasTitle(hs, RYAN_TITLE)) {
+        Minecraft client = Minecraft.getInstance();
+        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> hs) || !hasTitle(hs, RYAN_TITLE)) {
             setTexture("texture/gui/ryanshop_container_overlay");
         }
     }

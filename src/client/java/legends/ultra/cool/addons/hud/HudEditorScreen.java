@@ -9,19 +9,18 @@ import legends.ultra.cool.addons.input.Keybinds;
 import legends.ultra.cool.addons.resource.ServerResourcePackCache;
 import legends.ultra.cool.addons.util.AddonServerGate;
 import legends.ultra.cool.addons.util.Jumpscare;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
-
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -101,15 +100,15 @@ public class HudEditorScreen extends Screen {
     private static final int GENERAL_DROPDOWN_W = 136;
     private static final int GENERAL_THEME_OPTION_H = 18;
     private static final int GENERAL_DROPDOWN_GAP = 4;
-    private static final Identifier VANILLA_BUTTON_SPRITE = Identifier.ofVanilla("widget/button");
-    private static final Identifier VANILLA_BUTTON_HOVERED_SPRITE = Identifier.ofVanilla("widget/button_highlighted");
-    private static final Identifier VANILLA_BUTTON_DISABLED_SPRITE = Identifier.ofVanilla("widget/button_disabled");
-    private static final Identifier VANILLA_TEXT_FIELD_SPRITE = Identifier.ofVanilla("widget/text_field");
-    private static final Identifier VANILLA_TEXT_FIELD_HIGHLIGHTED_SPRITE = Identifier.ofVanilla("widget/text_field_highlighted");
-    private static final Identifier VANILLA_POPUP_BACKGROUND_SPRITE = Identifier.ofVanilla("popup/background");
-    private static final Identifier VANILLA_SCROLLER_BACKGROUND_SPRITE = Identifier.ofVanilla("widget/scroller_background");
-    private static final Identifier VANILLA_SCROLLER_SPRITE = Identifier.ofVanilla("widget/scroller");
-    private static final Identifier VANILLA_MENU_BACKGROUND_TEXTURE = Identifier.ofVanilla("textures/gui/menu_background.png");
+    private static final Identifier VANILLA_BUTTON_SPRITE = Identifier.withDefaultNamespace("widget/button");
+    private static final Identifier VANILLA_BUTTON_HOVERED_SPRITE = Identifier.withDefaultNamespace("widget/button_highlighted");
+    private static final Identifier VANILLA_BUTTON_DISABLED_SPRITE = Identifier.withDefaultNamespace("widget/button_disabled");
+    private static final Identifier VANILLA_TEXT_FIELD_SPRITE = Identifier.withDefaultNamespace("widget/text_field");
+    private static final Identifier VANILLA_TEXT_FIELD_HIGHLIGHTED_SPRITE = Identifier.withDefaultNamespace("widget/text_field_highlighted");
+    private static final Identifier VANILLA_POPUP_BACKGROUND_SPRITE = Identifier.withDefaultNamespace("popup/background");
+    private static final Identifier VANILLA_SCROLLER_BACKGROUND_SPRITE = Identifier.withDefaultNamespace("widget/scroller_background");
+    private static final Identifier VANILLA_SCROLLER_SPRITE = Identifier.withDefaultNamespace("widget/scroller");
+    private static final Identifier VANILLA_MENU_BACKGROUND_TEXTURE = Identifier.withDefaultNamespace("textures/gui/menu_background.png");
 
     private int UI_PANEL_COLOR = 0xFF111111;
     private int UI_PANEL_HOVER_COLOR = 0xFF1A1A1A;
@@ -214,7 +213,7 @@ public class HudEditorScreen extends Screen {
     }
 
     public HudEditorScreen(Screen parent) {
-        super(Text.literal("HUD Editor"));
+        super(Component.literal("HUD Editor"));
         this.parent = parent;
         snapEnabled = WidgetConfigManager.getBool(EDITOR_CONFIG_ID, SNAP_ENABLED_KEY, true);
         applyTheme(EditorTheme.fromId(WidgetConfigManager.getString(GENERAL_SETTINGS_CONFIG_ID, THEME_KEY, EditorTheme.DEFAULT.id)));
@@ -229,21 +228,21 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public void close() {
-        if (parent != null && client != null) {
-            client.setScreen(parent);
+    public void onClose() {
+        if (parent != null && minecraft != null) {
+            minecraft.gui.setScreen(parent);
             return;
         }
-        super.close();
+        super.onClose();
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (editingKeybindRow != null) {
             if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
                 editingKeybindRow = null;
@@ -251,11 +250,11 @@ public class HudEditorScreen extends Screen {
             }
 
             if (input.key() == GLFW.GLFW_KEY_BACKSPACE || input.key() == GLFW.GLFW_KEY_DELETE) {
-                applyCapturedKeybind(editingKeybindRow, InputUtil.UNKNOWN_KEY);
+                applyCapturedKeybind(editingKeybindRow, InputConstants.UNKNOWN);
                 return true;
             }
 
-            applyCapturedKeybind(editingKeybindRow, InputUtil.fromKeyCode(input));
+            applyCapturedKeybind(editingKeybindRow, InputConstants.getKey(input));
             return true;
         }
 
@@ -290,7 +289,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
@@ -311,7 +310,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent click, double dx, double dy) {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
@@ -362,7 +361,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         double mouseX = click.x();
         double mouseY = click.y();
         int button = click.button();
@@ -405,7 +404,7 @@ public class HudEditorScreen extends Screen {
             updateSettingsScrollBounds();
             if (settingsMaxScroll > 0 && settingsViewportBounds().contains(mouseX, mouseY)) {
                 openDropdownKey = null;
-                settingsScroll = MathHelper.clamp(
+                settingsScroll = Mth.clamp(
                         settingsScroll - (int) Math.round(verticalAmount * SETTINGS_SCROLL_STEP),
                         0,
                         settingsMaxScroll
@@ -417,7 +416,7 @@ public class HudEditorScreen extends Screen {
         if (viewMode == ViewMode.MODS) {
             updateModsScrollBounds();
             if (modsMaxScroll > 0 && modsViewportBounds().contains(mouseX, mouseY)) {
-                modsScroll = MathHelper.clamp(modsScroll - (int) Math.round(verticalAmount * MODS_SCROLL_STEP), 0, modsMaxScroll);
+                modsScroll = Mth.clamp(modsScroll - (int) Math.round(verticalAmount * MODS_SCROLL_STEP), 0, modsMaxScroll);
                 return true;
             }
         }
@@ -427,7 +426,7 @@ public class HudEditorScreen extends Screen {
             Rect list = profileDropdownListBounds(profiles.size());
             if (list.contains(mouseX, mouseY)) {
                 int totalRows = profileDropdownTotalRows(profiles.size());
-                profileDropdownScroll = MathHelper.clamp(
+                profileDropdownScroll = Mth.clamp(
                         profileDropdownScroll - (int) Math.round(verticalAmount),
                         0,
                         profileDropdownMaxScroll(totalRows)
@@ -440,7 +439,7 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         renderBackdrop(ctx);
 
         int uiMouseX = isSettingsOpen() ? Integer.MIN_VALUE : mouseX;
@@ -471,7 +470,7 @@ public class HudEditorScreen extends Screen {
     private boolean handleHomeClick(double mouseX, double mouseY) {
         LauncherLayout launcher = launcherLayout();
         if (backChipBounds().contains(mouseX, mouseY)) {
-            close();
+            onClose();
             return true;
         }
 
@@ -618,9 +617,9 @@ public class HudEditorScreen extends Screen {
                     return true;
                 }
 
-                if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && client != null) {
+                if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && minecraft != null) {
                     profileDropdownOpen = false;
-                    client.setScreen(new RenameWidgetProfileScreen(this, profile.id, profile.name));
+                    minecraft.gui.setScreen(new RenameWidgetProfileScreen(this, profile.id, profile.name));
                     return true;
                 }
 
@@ -692,7 +691,7 @@ public class HudEditorScreen extends Screen {
             }
 
             if (serverPackCacheUpdateButtonBounds().contains(mouseX, mouseY)) {
-                ServerResourcePackCache.UpdateResult result = ServerResourcePackCache.updateSavedCandidateFromLatestLog(client);
+                ServerResourcePackCache.UpdateResult result = ServerResourcePackCache.updateSavedCandidateFromLatestLog(minecraft);
                 resourcePackCacheUpdateStatus = result.message();
                 themeDropdownOpen = false;
                 return true;
@@ -724,7 +723,7 @@ public class HudEditorScreen extends Screen {
         return true;
     }
 
-    private void renderBackdrop(DrawContext ctx) {
+    private void renderBackdrop(GuiGraphicsExtractor ctx) {
         if (useMinecraftTheme()) {
             renderMinecraftMenuBackground(ctx);
             return;
@@ -735,19 +734,19 @@ public class HudEditorScreen extends Screen {
         ctx.fillGradient(0, 0, this.width, this.height, top, bottom);
     }
 
-    private void renderHome(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderHome(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         LauncherLayout launcher = launcherLayout();
 
         drawChip(ctx, backChipBounds(),  mouseX, mouseY, "x", BUTTON_FILL_HOVER_COLOR, UI_BUTTON_TEXT_COLOR);
 
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("HUD Editor"), this.width / 2, launcher.modsButton.y - 24, UI_BUTTON_TEXT_COLOR);
+        ctx.centeredText(font, Component.literal("HUD Editor"), this.width / 2, launcher.modsButton.y - 24, UI_BUTTON_TEXT_COLOR);
 
         drawLauncherCard(ctx, launcher.layoutButton, mouseX, mouseY, "", LAYOUT_BUTTON_ICON_PATH, false);
         drawLauncherCard(ctx, launcher.modsButton, mouseX, mouseY, "Mods", null, true);
         drawLauncherCard(ctx, launcher.settingsButton, mouseX, mouseY, "", GENERAL_SETTINGS_BUTTON_ICON_PATH, false);
     }
 
-    private void renderMods(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderMods(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         Rect viewport = modsViewportBounds();
         GridMetrics grid = computeUnscrolledGridMetrics(HudManager.getWidgets().size(), viewport);
 
@@ -763,9 +762,9 @@ public class HudEditorScreen extends Screen {
         drawPanel(ctx, panel, UI_PANEL_COLOR, UI_PANEL_COLOR, UI_BORDER_COLOR);
 
         if (useMinecraftTheme()) {
-            ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("Mods"), panel.x + panel.width / 2, panel.y + 14, UI_BUTTON_TEXT_COLOR);
+            ctx.centeredText(font, Component.literal("Mods"), panel.x + panel.width / 2, panel.y + 14, UI_BUTTON_TEXT_COLOR);
         } else {
-            ctx.drawText(textRenderer, "Mods", panel.x + 18, panel.y + 14, UI_BUTTON_TEXT_COLOR, false);
+            ctx.text(font, "Mods", panel.x + 18, panel.y + 14, UI_BUTTON_TEXT_COLOR, false);
         }
 
         drawChip(ctx, backChipBounds(),  mouseX, mouseY, "x", BUTTON_FILL_HOVER_COLOR, UI_BUTTON_TEXT_COLOR);
@@ -783,19 +782,19 @@ public class HudEditorScreen extends Screen {
         renderModsScrollBar(ctx, viewport);
     }
 
-    private void renderLayoutChrome(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderLayoutChrome(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         drawChip(ctx, backChipBounds(),  mouseX, mouseY, "x", BUTTON_FILL_HOVER_COLOR, UI_BUTTON_TEXT_COLOR);
         renderProfileDropdown(ctx, mouseX, mouseY);
 
         String hint = "Drag enabled widgets. Press ESC to return.";
         String hint2 = "Hold right click to disable snap";
-        int hintX = this.width - textRenderer.getWidth(hint) - 10;
-        int hint2X = this.width - textRenderer.getWidth(hint2) - 10;
-        ctx.drawText(textRenderer, hint, Math.max(14, hintX), this.height - 14, UI_SUBTEXT_COLOR, false);
-        ctx.drawText(textRenderer, hint2, Math.max(14, hint2X), this.height - 27, UI_SUBTEXT_COLOR, false);
+        int hintX = this.width - font.width(hint) - 10;
+        int hint2X = this.width - font.width(hint2) - 10;
+        ctx.text(font, hint, Math.max(14, hintX), this.height - 14, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, hint2, Math.max(14, hint2X), this.height - 27, UI_SUBTEXT_COLOR, false);
     }
 
-    private void renderProfileDropdown(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderProfileDropdown(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         Rect button = profileDropdownButtonBounds();
         boolean hovered = button.contains(mouseX, mouseY);
         drawProfileButton(ctx, button, WidgetConfigManager.getActiveProfileName(), hovered || profileDropdownOpen);
@@ -832,12 +831,12 @@ public class HudEditorScreen extends Screen {
                 labelWidth -= PROFILE_DELETE_W;
             }
             String label = trimToWidth(marker + profile.name, labelWidth);
-            ctx.drawText(textRenderer, label, option.x + 5, option.y + 5, selected ? UI_BUTTON_TEXT_COLOR : UI_SUBTEXT_COLOR, false);
+            ctx.text(font, label, option.x + 5, option.y + 5, selected ? UI_BUTTON_TEXT_COLOR : UI_SUBTEXT_COLOR, false);
             if (!"default".equals(profile.id)) {
                 Rect delete = profileDeleteButtonBounds(option);
                 boolean deleteHovered = delete.contains(mouseX, mouseY);
-                ctx.drawText(
-                        textRenderer,
+                ctx.text(
+                        font,
                         "x",
                         delete.x + 4,
                         delete.y + 5,
@@ -850,14 +849,14 @@ public class HudEditorScreen extends Screen {
         renderProfileDropdownScrollbar(ctx, list, totalRows, visibleRows);
     }
 
-    private void renderCreateProfileOption(DrawContext ctx, Rect add, int mouseX, int mouseY) {
+    private void renderCreateProfileOption(GuiGraphicsExtractor ctx, Rect add, int mouseX, int mouseY) {
         boolean addHovered = add.contains(mouseX, mouseY);
         ctx.fill(add.x + 1, add.y, add.right() - 1, add.bottom(), addHovered ? BUTTON_FILL_HOVER_COLOR : BUTTON_FILL_COLOR);
-        ctx.drawHorizontalLine(add.x + 1, add.right() - 1, add.y, DIVIDER_COLOR);
-        ctx.drawText(textRenderer, "+ New profile", add.x + 5, add.y + 5, UI_BUTTON_TEXT_COLOR, false);
+        ctx.horizontalLine(add.x + 1, add.right() - 1, add.y, DIVIDER_COLOR);
+        ctx.text(font, "+ New profile", add.x + 5, add.y + 5, UI_BUTTON_TEXT_COLOR, false);
     }
 
-    private void renderProfileDropdownScrollbar(DrawContext ctx, Rect list, int totalRows, int visibleRows) {
+    private void renderProfileDropdownScrollbar(GuiGraphicsExtractor ctx, Rect list, int totalRows, int visibleRows) {
         int maxScroll = profileDropdownMaxScroll(totalRows);
         if (maxScroll <= 0) {
             return;
@@ -875,7 +874,7 @@ public class HudEditorScreen extends Screen {
         ctx.fill(trackX, thumbY, trackX + trackW, thumbY + thumbH, SCROLL_THUMB_COLOR);
     }
 
-    private void drawProfileButton(DrawContext ctx, Rect rect, String label, boolean hovered) {
+    private void drawProfileButton(GuiGraphicsExtractor ctx, Rect rect, String label, boolean hovered) {
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, rect, hovered, false);
         } else {
@@ -885,11 +884,11 @@ public class HudEditorScreen extends Screen {
 
         String trimmed = trimToWidth(label, rect.width - 18);
         int textColor = useMinecraftTheme() ? minecraftTextColor(hovered, false) : UI_BUTTON_TEXT_COLOR;
-        ctx.drawText(textRenderer, trimmed, rect.x + 6, rect.y + 5, textColor, false);
-        ctx.drawText(textRenderer, profileDropdownOpen ? "^" : "v", rect.right() - 10, rect.y + 5, textColor, false);
+        ctx.text(font, trimmed, rect.x + 6, rect.y + 5, textColor, false);
+        ctx.text(font, profileDropdownOpen ? "^" : "v", rect.right() - 10, rect.y + 5, textColor, false);
     }
 
-    private void renderHoveredWidgetChrome(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderHoveredWidgetChrome(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         if (viewMode != ViewMode.LAYOUT || isSettingsOpen() || isDragging) {
             return;
         }
@@ -925,7 +924,7 @@ public class HudEditorScreen extends Screen {
         int buttonCount = hasSettings ? 2 : 1;
         int rowWidth = buttonCount * WIDGET_CHROME_BUTTON_SIZE + (buttonCount - 1) * WIDGET_CHROME_BUTTON_GAP;
         int maxRowX = Math.max(0, this.width - rowWidth);
-        int rowX = MathHelper.clamp(
+        int rowX = Mth.clamp(
                 (int) Math.round(widget.getVisualX() + widget.getVisualWidth()) - rowWidth,
                 0,
                 maxRowX
@@ -935,7 +934,7 @@ public class HudEditorScreen extends Screen {
         if (rowY < 0) {
             rowY = (int) Math.round(widget.getVisualY() + widget.getVisualHeight()) + WIDGET_CHROME_OFFSET;
         }
-        rowY = MathHelper.clamp(rowY, 0, Math.max(0, this.height - WIDGET_CHROME_BUTTON_SIZE));
+        rowY = Mth.clamp(rowY, 0, Math.max(0, this.height - WIDGET_CHROME_BUTTON_SIZE));
 
         Rect settingsButton = hasSettings
                 ? new Rect(rowX, rowY, WIDGET_CHROME_BUTTON_SIZE, WIDGET_CHROME_BUTTON_SIZE)
@@ -947,7 +946,7 @@ public class HudEditorScreen extends Screen {
         return new WidgetChrome(settingsButton, disableButton);
     }
 
-    private void renderWidgetChrome(DrawContext ctx, HudWidget widget, int mouseX, int mouseY) {
+    private void renderWidgetChrome(GuiGraphicsExtractor ctx, HudWidget widget, int mouseX, int mouseY) {
         WidgetChrome chrome = widgetChromeBounds(widget);
         if (chrome.settingsButton != null) {
             drawWidgetChromeButton(ctx, chrome.settingsButton, mouseX, mouseY, true);
@@ -955,7 +954,7 @@ public class HudEditorScreen extends Screen {
         drawWidgetChromeButton(ctx, chrome.disableButton, mouseX, mouseY, false);
     }
 
-    private void drawWidgetChromeButton(DrawContext ctx, Rect rect, int mouseX, int mouseY, boolean settings) {
+    private void drawWidgetChromeButton(GuiGraphicsExtractor ctx, Rect rect, int mouseX, int mouseY, boolean settings) {
         boolean hovered = rect.contains(mouseX, mouseY);
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, rect, hovered, false);
@@ -970,19 +969,19 @@ public class HudEditorScreen extends Screen {
         }
 
         int color = useMinecraftTheme() ? minecraftTextColor(hovered, false) : UI_BUTTON_TEXT_COLOR;
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("x"), rect.x + rect.width / 2, rect.y + 2, color);
+        ctx.centeredText(font, Component.literal("x"), rect.x + rect.width / 2, rect.y + 2, color);
     }
 
-    private void renderGeneral(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderGeneral(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         Rect panel = generalPanelBounds();
 
         drawPanel(ctx, panel, UI_PANEL_COLOR, UI_PANEL_COLOR, UI_BORDER_COLOR);
 
 
         if (useMinecraftTheme()) {
-            ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("General Settings"), panel.x + panel.width / 2, panel.y + 14, UI_BUTTON_TEXT_COLOR);
+            ctx.centeredText(font, Component.literal("General Settings"), panel.x + panel.width / 2, panel.y + 14, UI_BUTTON_TEXT_COLOR);
         } else {
-            ctx.drawText(textRenderer, "General Settings", panel.x + 18, panel.y + 14, UI_BUTTON_TEXT_COLOR, false);
+            ctx.text(font, "General Settings", panel.x + 18, panel.y + 14, UI_BUTTON_TEXT_COLOR, false);
         }
 
         renderGeneralTab(ctx, generalTabBounds(GeneralTab.LOOKS_AND_FEEL), "Looks & Feel", activeGeneralTab == GeneralTab.LOOKS_AND_FEEL, mouseX, mouseY);
@@ -1001,10 +1000,10 @@ public class HudEditorScreen extends Screen {
         String hint = editingKeybindRow == null
                 ? "Click a binding to change it. Backspace/Delete clears. Esc cancels."
                 : "Press a key now. Backspace/Delete clears. Esc cancels.";
-        ctx.drawText(textRenderer, hint, panel.x + 14, panel.bottom() - 16, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, hint, panel.x + 14, panel.bottom() - 16, UI_SUBTEXT_COLOR, false);
     }
 
-    private void drawLauncherCard(DrawContext ctx, Rect rect, int mouseX, int mouseY,
+    private void drawLauncherCard(GuiGraphicsExtractor ctx, Rect rect, int mouseX, int mouseY,
                                   String label, String iconPath, boolean centerLabelOnly) {
         boolean hovered = rect.contains(mouseX, mouseY);
         if (useMinecraftTheme()) {
@@ -1015,14 +1014,14 @@ public class HudEditorScreen extends Screen {
                 return;
             }
 
-            int labelHeight = label.isBlank() ? 0 : textRenderer.fontHeight;
+            int labelHeight = label.isBlank() ? 0 : font.lineHeight;
             int iconAreaHeight = Math.max(LAUNCHER_ICON_SIZE, rect.height - labelHeight);
             int iconX = rect.x + (rect.width - LAUNCHER_ICON_SIZE) / 2;
             int iconY = rect.y + Math.max(0, (iconAreaHeight - LAUNCHER_ICON_SIZE) / 2);
             int labelY = rect.bottom() - 14;
 
             if (drawIconIfPresent(ctx, iconPath, iconX, iconY, LAUNCHER_ICON_SIZE)) {
-                ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(label), rect.x + rect.width / 2, labelY, minecraftTextColor(hovered, false));
+                ctx.centeredText(font, Component.literal(label), rect.x + rect.width / 2, labelY, minecraftTextColor(hovered, false));
                 return;
             }
 
@@ -1039,35 +1038,35 @@ public class HudEditorScreen extends Screen {
         if (centerLabelOnly) {
 
             float scale = 1.5f;
-            ctx.getMatrices().pushMatrix();
-            ctx.getMatrices().scale(scale, scale);
+            ctx.pose().pushMatrix();
+            ctx.pose().scale(scale, scale);
 
-            ctx.drawCenteredTextWithShadow(
-                    textRenderer,
-                    Text.literal(label),
+            ctx.centeredText(
+                    font,
+                    Component.literal(label),
                     (int) ((rect.x + rect.width / 2) / scale),
-                    (int) ((rect.y + (rect.height - textRenderer.fontHeight) / 2) / scale),
+                    (int) ((rect.y + (rect.height - font.lineHeight) / 2) / scale),
                     UI_BUTTON_TEXT_COLOR);
 
-            ctx.getMatrices().popMatrix();
+            ctx.pose().popMatrix();
             return;
         }
 
-        int labelHeight = label.isBlank() ? 0 : textRenderer.fontHeight;
+        int labelHeight = label.isBlank() ? 0 : font.lineHeight;
         int iconAreaHeight = Math.max(LAUNCHER_ICON_SIZE, rect.height - labelHeight);
         int iconX = rect.x + (rect.width - LAUNCHER_ICON_SIZE) / 2;
         int iconY = rect.y + Math.max(0, (iconAreaHeight - LAUNCHER_ICON_SIZE) / 2);
         int labelY = rect.bottom() - 16;
 
         if (drawIconIfPresent(ctx, iconPath, iconX, iconY, LAUNCHER_ICON_SIZE)) {
-            ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(label), rect.x + rect.width / 2, labelY, UI_BUTTON_TEXT_COLOR);
+            ctx.centeredText(font, Component.literal(label), rect.x + rect.width / 2, labelY, UI_BUTTON_TEXT_COLOR);
             return;
         }
 
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(label), rect.x + rect.width / 2, rect.y + (rect.height - textRenderer.fontHeight) / 2, UI_BUTTON_TEXT_COLOR);
+        ctx.centeredText(font, Component.literal(label), rect.x + rect.width / 2, rect.y + (rect.height - font.lineHeight) / 2, UI_BUTTON_TEXT_COLOR);
     }
 
-    private void renderWidgetTile(DrawContext ctx, WidgetTile tile, int mouseX, int mouseY) {
+    private void renderWidgetTile(GuiGraphicsExtractor ctx, WidgetTile tile, int mouseX, int mouseY) {
         boolean hovered = tile.bounds.contains(mouseX, mouseY);
         boolean hasSettings = tile.widget.hasSettings();
         boolean settingsHovered = hasSettings && tile.settingsButton.contains(mouseX, mouseY);
@@ -1122,9 +1121,9 @@ public class HudEditorScreen extends Screen {
             ctx.fill(tile.settingsButton.x, footerTop, tile.settingsButton.right(), tile.settingsButton.bottom(), settingsColor);
         }
         drawBorder(ctx, tile.bounds.x, tile.bounds.y, tile.bounds.width, tile.bounds.height, bodyBorder);
-        ctx.drawHorizontalLine(tile.bounds.x, tile.bounds.right(), footerTop, DIVIDER_COLOR);
+        ctx.horizontalLine(tile.bounds.x, tile.bounds.right(), footerTop, DIVIDER_COLOR);
         if (hasSettings) {
-            ctx.drawVerticalLine(tile.settingsButton.x, footerTop, tile.settingsButton.bottom(), DIVIDER_COLOR);
+            ctx.verticalLine(tile.settingsButton.x, footerTop, tile.settingsButton.bottom(), DIVIDER_COLOR);
         }
 
         drawIconIfPresent(
@@ -1149,23 +1148,23 @@ public class HudEditorScreen extends Screen {
         }
     }
 
-    private void renderKeybindRow(DrawContext ctx, Rect rowBounds, KeybindRow row, int mouseX, int mouseY) {
+    private void renderKeybindRow(GuiGraphicsExtractor ctx, Rect rowBounds, KeybindRow row, int mouseX, int mouseY) {
         Rect valueBounds = keybindValueBounds(rowBounds);
         boolean editing = row == editingKeybindRow;
         boolean valueHovered = valueBounds.contains(mouseX, mouseY);
 
         if (useMinecraftTheme()) {
-            ctx.drawText(textRenderer, row.label, rowBounds.x, rowBounds.y + 5, UI_BUTTON_TEXT_COLOR, false);
+            ctx.text(font, row.label, rowBounds.x, rowBounds.y + 5, UI_BUTTON_TEXT_COLOR, false);
             drawMinecraftTextField(ctx, valueBounds, editing || valueHovered);
             String value = editing ? "Press key..." : boundKeyName(row.bindingSupplier.get());
-            ctx.drawText(textRenderer, trimToWidth(value, valueBounds.width - 10), valueBounds.x + 5, rowBounds.y + 5, minecraftTextColor(editing || valueHovered, false), false);
+            ctx.text(font, trimToWidth(value, valueBounds.width - 10), valueBounds.x + 5, rowBounds.y + 5, minecraftTextColor(editing || valueHovered, false), false);
             return;
         }
 
         ctx.fill(rowBounds.x, rowBounds.y, rowBounds.right(), rowBounds.bottom(), BUTTON_FILL_COLOR);
         drawBorder(ctx, rowBounds.x, rowBounds.y, rowBounds.width, rowBounds.height, UI_BORDER_DARK);
 
-        ctx.drawText(textRenderer, row.label, rowBounds.x + 8, rowBounds.y + 5, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, row.label, rowBounds.x + 8, rowBounds.y + 5, UI_BUTTON_TEXT_COLOR, false);
 
         int valueFill = editing ? UI_PANEL_HOVER_COLOR : (valueHovered ? BUTTON_FILL_HOVER_COLOR : UI_PANEL_COLOR);
         int valueBorder = editing ? UI_BORDER_COLOR : UI_BORDER_DARK;
@@ -1173,10 +1172,10 @@ public class HudEditorScreen extends Screen {
         drawBorder(ctx, valueBounds.x, valueBounds.y, valueBounds.width, valueBounds.height, valueBorder);
 
         String value = editing ? "Press key..." : boundKeyName(row.bindingSupplier.get());
-        ctx.drawText(textRenderer, value, valueBounds.x + 6, rowBounds.y + 5, editing ? UI_BUTTON_TEXT_COLOR : UI_SUBTEXT_COLOR, false);
+        ctx.text(font, value, valueBounds.x + 6, rowBounds.y + 5, editing ? UI_BUTTON_TEXT_COLOR : UI_SUBTEXT_COLOR, false);
     }
 
-    private void renderGeneralTab(DrawContext ctx, Rect rect, String label, boolean active, int mouseX, int mouseY) {
+    private void renderGeneralTab(GuiGraphicsExtractor ctx, Rect rect, String label, boolean active, int mouseX, int mouseY) {
         drawChip(ctx, backChipBounds(),  mouseX, mouseY, "x", BUTTON_FILL_HOVER_COLOR, UI_BUTTON_TEXT_COLOR);
 
         boolean hovered = rect.contains(mouseX, mouseY);
@@ -1189,8 +1188,8 @@ public class HudEditorScreen extends Screen {
 
 
         int textColor = active ? UI_BUTTON_TEXT_COLOR : (hovered ? UI_BUTTON_TEXT_COLOR : UI_SUBTEXT_COLOR);
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 label,
                 rect.x,
                 rect.y + 4,
@@ -1202,13 +1201,13 @@ public class HudEditorScreen extends Screen {
         }
     }
 
-    private void renderLooksAndFeel(DrawContext ctx, Rect panel, int mouseX, int mouseY) {
+    private void renderLooksAndFeel(GuiGraphicsExtractor ctx, Rect panel, int mouseX, int mouseY) {
         Rect rowBounds = serverToggleRowBounds();
         Rect valueBounds = serverToggleButtonBounds();
         boolean valueHovered = valueBounds.contains(mouseX, mouseY);
         boolean enabled = AddonServerGate.isLegendsOnlyModeEnabled();
 
-        ctx.drawText(textRenderer, "LegendsRPG only", rowBounds.x, rowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, "LegendsRPG only", rowBounds.x, rowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
 
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, valueBounds, valueHovered || enabled, false);
@@ -1220,10 +1219,10 @@ public class HudEditorScreen extends Screen {
             ctx.fill(valueBounds.x, valueBounds.y, valueBounds.right(), valueBounds.bottom(), valueFill);
             drawBorder(ctx, valueBounds.x, valueBounds.y, valueBounds.width, valueBounds.height, valueBorder);
         }
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 enabled ? "On" : "Off",
-                valueBounds.x + Math.max(0, (valueBounds.width - textRenderer.getWidth(enabled ? "On" : "Off")) / 2),
+                valueBounds.x + Math.max(0, (valueBounds.width - font.width(enabled ? "On" : "Off")) / 2),
                 valueBounds.y + 4,
                 useMinecraftTheme() ? minecraftTextColor(valueHovered || enabled, false) : UI_BUTTON_TEXT_COLOR,
                 false
@@ -1240,14 +1239,14 @@ public class HudEditorScreen extends Screen {
         } else {
             status = "Blocked on " + currentServer + ".";
         }
-        ctx.drawText(textRenderer, status, rowBounds.x, rowBounds.y + 14, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, status, rowBounds.x, rowBounds.y + 14, UI_SUBTEXT_COLOR, false);
 
         Rect cacheRowBounds = serverPackCacheToggleRowBounds();
         Rect cacheValueBounds = serverPackCacheToggleButtonBounds();
         boolean cacheHovered = cacheValueBounds.contains(mouseX, mouseY);
         boolean cacheEnabled = ServerResourcePackCache.isEnabled();
 
-        ctx.drawText(textRenderer, "Server pack cache", cacheRowBounds.x, cacheRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, "Server pack cache", cacheRowBounds.x, cacheRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
 
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, cacheValueBounds, cacheHovered || cacheEnabled, false);
@@ -1261,21 +1260,21 @@ public class HudEditorScreen extends Screen {
         }
 
         String cacheLabel = cacheEnabled ? "On" : "Off";
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 cacheLabel,
-                cacheValueBounds.x + Math.max(0, (cacheValueBounds.width - textRenderer.getWidth(cacheLabel)) / 2),
+                cacheValueBounds.x + Math.max(0, (cacheValueBounds.width - font.width(cacheLabel)) / 2),
                 cacheValueBounds.y + 4,
                 useMinecraftTheme() ? minecraftTextColor(cacheHovered || cacheEnabled, false) : UI_BUTTON_TEXT_COLOR,
                 false
         );
-        ctx.drawText(textRenderer, "Uses verified cached packs.", cacheRowBounds.x, cacheRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, "Uses verified cached packs.", cacheRowBounds.x, cacheRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
 
         Rect cacheUpdateRowBounds = serverPackCacheUpdateRowBounds();
         Rect cacheUpdateButtonBounds = serverPackCacheUpdateButtonBounds();
         boolean cacheUpdateHovered = cacheUpdateButtonBounds.contains(mouseX, mouseY);
 
-        ctx.drawText(textRenderer, "Pack metadata", cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, "Pack metadata", cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, cacheUpdateButtonBounds, cacheUpdateHovered, false);
         } else {
@@ -1296,10 +1295,10 @@ public class HudEditorScreen extends Screen {
             );
         }
         String updateLabel = "Update Cache";
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 updateLabel,
-                cacheUpdateButtonBounds.x + Math.max(0, (cacheUpdateButtonBounds.width - textRenderer.getWidth(updateLabel)) / 2),
+                cacheUpdateButtonBounds.x + Math.max(0, (cacheUpdateButtonBounds.width - font.width(updateLabel)) / 2),
                 cacheUpdateButtonBounds.y + 4,
                 useMinecraftTheme() ? minecraftTextColor(cacheUpdateHovered, false) : UI_BUTTON_TEXT_COLOR,
                 false
@@ -1307,14 +1306,14 @@ public class HudEditorScreen extends Screen {
         String updateStatus = resourcePackCacheUpdateStatus.isBlank()
                 ? "Uses last verified LegendsRPG download log entry."
                 : resourcePackCacheUpdateStatus;
-        ctx.drawText(textRenderer, trimToWidth(updateStatus, cacheUpdateRowBounds.width), cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, trimToWidth(updateStatus, cacheUpdateRowBounds.width), cacheUpdateRowBounds.x, cacheUpdateRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
 
         Rect clientCacheRowBounds = clientRenderCacheToggleRowBounds();
         Rect clientCacheValueBounds = jumpscareToggleButtonBounds();
         boolean clientCacheHovered = clientCacheValueBounds.contains(mouseX, mouseY);
         boolean clientCacheEnabled = Jumpscare.isEnabled();
 
-        ctx.drawText(textRenderer, "Foxy Jumpscare (1/1,000,000)", clientCacheRowBounds.x, clientCacheRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, "Foxy Jumpscare (1/1,000,000)", clientCacheRowBounds.x, clientCacheRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
 
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, clientCacheValueBounds, clientCacheHovered || clientCacheEnabled, false);
@@ -1328,21 +1327,21 @@ public class HudEditorScreen extends Screen {
         }
 
         String clientCacheLabel = clientCacheEnabled ? "On" : "Off";
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 clientCacheLabel,
-                clientCacheValueBounds.x + Math.max(0, (clientCacheValueBounds.width - textRenderer.getWidth(clientCacheLabel)) / 2),
+                clientCacheValueBounds.x + Math.max(0, (clientCacheValueBounds.width - font.width(clientCacheLabel)) / 2),
                 clientCacheValueBounds.y + 4,
                 useMinecraftTheme() ? minecraftTextColor(clientCacheHovered || clientCacheEnabled, false) : UI_BUTTON_TEXT_COLOR,
                 false
         );
-        ctx.drawText(textRenderer, "Volume warning.", clientCacheRowBounds.x, clientCacheRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
+        ctx.text(font, "Volume warning.", clientCacheRowBounds.x, clientCacheRowBounds.y + 14, UI_SUBTEXT_COLOR, false);
 
         Rect themeRowBounds = themeRowBounds();
         Rect themeButtonBounds = themeDropdownButtonBounds();
         boolean themeHovered = themeButtonBounds.contains(mouseX, mouseY);
 
-        ctx.drawText(textRenderer, "Theme", themeRowBounds.x, themeRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, "Theme", themeRowBounds.x, themeRowBounds.y + 2, UI_BUTTON_TEXT_COLOR, false);
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, themeButtonBounds, themeDropdownOpen || themeHovered, false);
         } else {
@@ -1364,15 +1363,15 @@ public class HudEditorScreen extends Screen {
         }
 
         String themeLabel = trimToWidth(activeTheme.label, themeButtonBounds.width - 18);
-        ctx.drawText(textRenderer, themeLabel, themeButtonBounds.x + 6, themeButtonBounds.y + 4, useMinecraftTheme() ? minecraftTextColor(themeDropdownOpen || themeHovered, false) : UI_BUTTON_TEXT_COLOR, false);
-        ctx.drawText(textRenderer, themeDropdownOpen ? "▲" : "▼", themeButtonBounds.right() - 9, themeButtonBounds.y + 4, useMinecraftTheme() ? minecraftTextColor(themeDropdownOpen || themeHovered, false) : UI_SUBTEXT_COLOR, false);
+        ctx.text(font, themeLabel, themeButtonBounds.x + 6, themeButtonBounds.y + 4, useMinecraftTheme() ? minecraftTextColor(themeDropdownOpen || themeHovered, false) : UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, themeDropdownOpen ? "▲" : "▼", themeButtonBounds.right() - 9, themeButtonBounds.y + 4, useMinecraftTheme() ? minecraftTextColor(themeDropdownOpen || themeHovered, false) : UI_SUBTEXT_COLOR, false);
 
         if (themeDropdownOpen) {
             renderThemeDropdown(ctx, mouseX, mouseY);
         }
     }
 
-    private void renderModsScrollBar(DrawContext ctx, Rect viewport) {
+    private void renderModsScrollBar(GuiGraphicsExtractor ctx, Rect viewport) {
         if (modsMaxScroll <= 0) {
             return;
         }
@@ -1386,8 +1385,8 @@ public class HudEditorScreen extends Screen {
         int thumbY = trackY + (modsMaxScroll == 0 ? 0 : (int) Math.round((modsScroll / (double) modsMaxScroll) * thumbTravel));
 
         if (useMinecraftTheme()) {
-            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, VANILLA_SCROLLER_BACKGROUND_SPRITE, trackX - 2, trackY, 8, trackHeight);
-            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, VANILLA_SCROLLER_SPRITE, trackX - 2, thumbY, 8, thumbHeight);
+            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, VANILLA_SCROLLER_BACKGROUND_SPRITE, trackX - 2, trackY, 8, trackHeight);
+            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, VANILLA_SCROLLER_SPRITE, trackX - 2, thumbY, 8, thumbHeight);
             return;
         }
 
@@ -1395,7 +1394,7 @@ public class HudEditorScreen extends Screen {
         ctx.fill(trackX, thumbY, trackX + trackWidth, thumbY + thumbHeight, SCROLL_THUMB_COLOR);
     }
 
-    private void drawMiniSettingsIcon(DrawContext ctx, Rect rect) {
+    private void drawMiniSettingsIcon(GuiGraphicsExtractor ctx, Rect rect) {
         int iconSize = Math.max(8, Math.min(12, Math.min(rect.width, rect.height) - 6));
         int iconX = rect.x + (rect.width - iconSize) / 2;
         int iconY = rect.y + (rect.height - iconSize) / 2;
@@ -1408,9 +1407,9 @@ public class HudEditorScreen extends Screen {
         }
     }
 
-    private void drawPanel(DrawContext ctx, Rect rect, int topColor, int bottomColor, int borderColor) {
+    private void drawPanel(GuiGraphicsExtractor ctx, Rect rect, int topColor, int bottomColor, int borderColor) {
         if (useMinecraftTheme()) {
-            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, VANILLA_POPUP_BACKGROUND_SPRITE, rect.x, rect.y, rect.width, rect.height);
+            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, VANILLA_POPUP_BACKGROUND_SPRITE, rect.x, rect.y, rect.width, rect.height);
             return;
         }
 
@@ -1418,7 +1417,7 @@ public class HudEditorScreen extends Screen {
         drawBorder(ctx, rect.x, rect.y, rect.width, rect.height, borderColor);
     }
 
-    private void drawChip(DrawContext ctx, Rect rect, int mouseX, int mouseY, String label, int fillColor, int textColor) {
+    private void drawChip(GuiGraphicsExtractor ctx, Rect rect, int mouseX, int mouseY, String label, int fillColor, int textColor) {
         boolean hovered = rect.contains(mouseX, mouseY);
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, backChipBounds() , hovered, false);
@@ -1578,10 +1577,10 @@ public class HudEditorScreen extends Screen {
         return new Rect(valueX, valueY, valueWidth, valueHeight);
     }
 
-    private void renderScrollingTileLabel(DrawContext ctx, String label, int x, int y, int width, int height) {
-        int textWidth = textRenderer.getWidth(label);
+    private void renderScrollingTileLabel(GuiGraphicsExtractor ctx, String label, int x, int y, int width, int height) {
+        int textWidth = font.width(label);
         if (textWidth <= width) {
-            ctx.drawText(textRenderer, label, x, y, UI_BUTTON_TEXT_COLOR, false);
+            ctx.text(font, label, x, y, UI_BUTTON_TEXT_COLOR, false);
             return;
         }
 
@@ -1591,7 +1590,7 @@ public class HudEditorScreen extends Screen {
         int textX = x - (int) Math.round(overflow * pingPong);
 
         ctx.enableScissor(x, y - 1, x + width, y + height);
-        ctx.drawText(textRenderer, label, textX, y, UI_BUTTON_TEXT_COLOR, false);
+        ctx.text(font, label, textX, y, UI_BUTTON_TEXT_COLOR, false);
         ctx.disableScissor();
     }
 
@@ -1725,7 +1724,7 @@ public class HudEditorScreen extends Screen {
     }
 
     private void clampProfileDropdownScroll(int profileCount) {
-        profileDropdownScroll = MathHelper.clamp(
+        profileDropdownScroll = Mth.clamp(
                 profileDropdownScroll,
                 0,
                 profileDropdownMaxScroll(profileDropdownTotalRows(profileCount))
@@ -1785,7 +1784,7 @@ public class HudEditorScreen extends Screen {
         Rect viewport = modsViewportBounds();
         GridMetrics grid = computeUnscrolledGridMetrics(HudManager.getWidgets().size(), viewport);
         modsMaxScroll = Math.max(0, grid.gridHeight - viewport.height);
-        modsScroll = MathHelper.clamp(modsScroll, 0, modsMaxScroll);
+        modsScroll = Mth.clamp(modsScroll, 0, modsMaxScroll);
     }
 
     private GridMetrics computeUnscrolledGridMetrics(int count, Rect modsViewport) {
@@ -1997,7 +1996,7 @@ public class HudEditorScreen extends Screen {
         activeSnapGuideY = Double.NaN;
     }
 
-    private void renderSnapGuides(DrawContext ctx) {
+    private void renderSnapGuides(GuiGraphicsExtractor ctx) {
         if (viewMode != ViewMode.LAYOUT || !snapEnabled || isSettingsOpen()) {
             return;
         }
@@ -2007,12 +2006,12 @@ public class HudEditorScreen extends Screen {
 
         if (!Double.isNaN(activeSnapGuideX)) {
             int x = (int) Math.round(activeSnapGuideX);
-            ctx.drawVerticalLine(x, 0, this.height, SNAP_GUIDE_COLOR);
+            ctx.verticalLine(x, 0, this.height, SNAP_GUIDE_COLOR);
         }
 
         if (!Double.isNaN(activeSnapGuideY)) {
             int y = (int) Math.round(activeSnapGuideY);
-            ctx.drawHorizontalLine(0, this.width, y, SNAP_GUIDE_COLOR);
+            ctx.horizontalLine(0, this.width, y, SNAP_GUIDE_COLOR);
         }
     }
 
@@ -2208,8 +2207,8 @@ public class HudEditorScreen extends Screen {
                     }
 
                     if (inside(mouseX, mouseY, customAddX(layout), rowY - 2, CUSTOM_ADD_W, layout.btnH)) {
-                        if (client != null) {
-                            client.setScreen(new CustomListFormScreen(this, setting));
+                        if (minecraft != null) {
+                            minecraft.gui.setScreen(new CustomListFormScreen(this, setting));
                         }
                         return true;
                     }
@@ -2227,8 +2226,8 @@ public class HudEditorScreen extends Screen {
                             return true;
                         }
 
-                        if (card.contains(mouseX, mouseY) && client != null) {
-                            client.setScreen(new CustomListFormScreen(this, setting, index, entries.get(index)));
+                        if (card.contains(mouseX, mouseY) && minecraft != null) {
+                            minecraft.gui.setScreen(new CustomListFormScreen(this, setting, index, entries.get(index)));
                             return true;
                         }
                     }
@@ -2241,7 +2240,7 @@ public class HudEditorScreen extends Screen {
         return true;
     }
 
-    private void renderSettingsModal(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderSettingsModal(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         if (settingsWidget == null) {
             return;
         }
@@ -2254,14 +2253,14 @@ public class HudEditorScreen extends Screen {
 
         ctx.fill(0, 0, this.width, this.height, MODAL_OVERLAY_COLOR);
         if (useMinecraftTheme()) {
-            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, VANILLA_POPUP_BACKGROUND_SPRITE, x, y, modalWidth, modalHeight);
+            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, VANILLA_POPUP_BACKGROUND_SPRITE, x, y, modalWidth, modalHeight);
         } else {
             ctx.fill(x, y, x + modalWidth, y + modalHeight, MODAL_PANEL_COLOR);
             drawBorder(ctx, x, y, modalWidth, modalHeight, MODAL_BORDER_COLOR);
         }
 
-        ctx.drawText(textRenderer, settingsWidget.getName() + " Settings", x + 8, y + 8, MODAL_TEXT_COLOR, false);
-        ctx.drawText(textRenderer, "x", x + modalWidth - 17, y + 6, MODAL_TEXT_COLOR, false);
+        ctx.text(font, settingsWidget.getName() + " Settings", x + 8, y + 8, MODAL_TEXT_COLOR, false);
+        ctx.text(font, "x", x + modalWidth - 17, y + 6, MODAL_TEXT_COLOR, false);
 
         SettingsLayout layout = beginSettingsLayout();
         boolean grouped = false;
@@ -2286,31 +2285,31 @@ public class HudEditorScreen extends Screen {
                 case TOGGLE -> {
                     boolean enabled = setting.enabled().getAsBoolean();
                     boolean value = setting.getBool().getAsBoolean();
-                    ctx.drawText(textRenderer, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
+                    ctx.text(font, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
                     drawTogglePill(ctx, layout.toggleX, rowY - 1, layout.toggleW, layout.btnH, value, enabled);
                 }
                 case COLOR -> {
                     boolean enabled = setting.enabled().getAsBoolean();
                     int color = setting.getColor().getAsInt();
-                    ctx.drawText(textRenderer, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
+                    ctx.text(font, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
 
                     if (enabled) {
                         drawPickButton(ctx, layout.btnX, rowY - 2, layout.btnW, layout.btnH, mouseX, mouseY);
                         drawSwatch(ctx, layout.btnX - 18, rowY - 1, color);
                     } else {
-                        ctx.drawText(textRenderer, "-", layout.btnX + 26, rowY, MODAL_DISABLED_TEXT_COLOR, false);
+                        ctx.text(font, "-", layout.btnX + 26, rowY, MODAL_DISABLED_TEXT_COLOR, false);
                     }
                 }
                 case SLIDER -> {
                     boolean enabled = setting.enabled().getAsBoolean();
                     float value = (float) setting.getFloat().getAsDouble();
-                    ctx.drawText(textRenderer, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
+                    ctx.text(font, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
                     drawSliderRow(ctx, layout, rowY, value, setting.min(), setting.max(), setting.step(), enabled);
                 }
                 case DROPDOWN -> {
                     boolean enabled = setting.enabled().getAsBoolean();
                     String value = currentOptionLabel(setting);
-                    ctx.drawText(textRenderer, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
+                    ctx.text(font, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
 
                     if (enabled) {
                         boolean open = setting.key().equals(openDropdownKey);
@@ -2320,15 +2319,15 @@ public class HudEditorScreen extends Screen {
                             openDropdownRowY = rowY;
                         }
                     } else {
-                        ctx.drawText(textRenderer, "-", layout.btnX + 26, rowY, MODAL_DISABLED_TEXT_COLOR, false);
+                        ctx.text(font, "-", layout.btnX + 26, rowY, MODAL_DISABLED_TEXT_COLOR, false);
                     }
                 }
                 case CUSTOM_LIST -> {
                     boolean enabled = setting.enabled().getAsBoolean() && setting.customList() != null;
-                    ctx.drawText(textRenderer, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
+                    ctx.text(font, setting.label(), labelX, rowY, enabled ? MODAL_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR, false);
 
                     if (!enabled) {
-                        ctx.drawText(textRenderer, "-", customAddX(layout) + 18, rowY, MODAL_DISABLED_TEXT_COLOR, false);
+                        ctx.text(font, "-", customAddX(layout) + 18, rowY, MODAL_DISABLED_TEXT_COLOR, false);
                         continue;
                     }
 
@@ -2351,23 +2350,23 @@ public class HudEditorScreen extends Screen {
                                 hovered ? MODAL_CONTROL_HOVER_COLOR : MODAL_CONTROL_FILL_COLOR
                         );
                         drawBorder(ctx, card.x, card.y, card.width, card.height, MODAL_SECTION_DIVIDER_COLOR);
-                        ctx.drawText(
-                                textRenderer,
+                        ctx.text(
+                                font,
                                 trimToWidth(title, Math.max(1, remove.x - card.x - 8)),
                                 card.x + 4,
                                 card.y + 4,
                                 MODAL_TEXT_COLOR,
                                 false
                         );
-                        ctx.drawText(
-                                textRenderer,
+                        ctx.text(
+                                font,
                                 trimToWidth(description, Math.max(1, remove.x - card.x - 8)),
                                 card.x + 4,
                                 card.y + 15,
                                 MODAL_VALUE_TEXT_COLOR,
                                 false
                         );
-                        ctx.drawText(textRenderer, "x", remove.x + 3, remove.y + 2, MODAL_TEXT_COLOR, false);
+                        ctx.text(font, "x", remove.x + 3, remove.y + 2, MODAL_TEXT_COLOR, false);
                     }
                 }
                 case SECTION -> {
@@ -2439,24 +2438,24 @@ public class HudEditorScreen extends Screen {
         return new Rect(list.x + 1, optionY, Math.max(1, list.width - 2), SETTINGS_DROPDOWN_OPTION_H - 1);
     }
 
-    private void drawDropdownButton(DrawContext ctx, Rect rect, String label, int mouseX, int mouseY, boolean open) {
+    private void drawDropdownButton(GuiGraphicsExtractor ctx, Rect rect, String label, int mouseX, int mouseY, boolean open) {
         boolean hovered = rect.contains(mouseX, mouseY);
         String visibleLabel = trimToWidth(label, Math.max(1, rect.width - 14));
         if (useMinecraftTheme()) {
             drawMinecraftButton(ctx, rect, hovered || open, false);
-            ctx.drawText(
-                    textRenderer,
+            ctx.text(
+                    font,
                     visibleLabel,
                     rect.x + 5,
-                    rect.y + (rect.height - textRenderer.fontHeight) / 2 + 1,
+                    rect.y + (rect.height - font.lineHeight) / 2 + 1,
                     minecraftTextColor(hovered || open, false),
                     false
             );
-            ctx.drawText(
-                    textRenderer,
+            ctx.text(
+                    font,
                     open ? "▲" : "▼",
                     rect.right() - 8,
-                    rect.y + (rect.height - textRenderer.fontHeight) / 2 + 1,
+                    rect.y + (rect.height - font.lineHeight) / 2 + 1,
                     minecraftTextColor(hovered || open, false),
                     false
             );
@@ -2466,16 +2465,16 @@ public class HudEditorScreen extends Screen {
         int bg = hovered || open ? MODAL_CONTROL_HOVER_COLOR : MODAL_CONTROL_FILL_COLOR;
         ctx.fill(rect.x, rect.y, rect.right(), rect.bottom(), bg);
         drawBorder(ctx, rect.x, rect.y, rect.width, rect.height, UI_BORDER_DARK);
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 visibleLabel,
                 rect.x + 4,
                 rect.y + 3,
                 MODAL_TEXT_COLOR,
                 false
         );
-        ctx.drawText(
-                textRenderer,
+        ctx.text(
+                font,
                 open ? "^" : "v",
                 rect.right() - 8,
                 rect.y + 3,
@@ -2484,7 +2483,7 @@ public class HudEditorScreen extends Screen {
         );
     }
 
-    private void renderOpenSettingsDropdown(DrawContext ctx, SettingsLayout layout,
+    private void renderOpenSettingsDropdown(GuiGraphicsExtractor ctx, SettingsLayout layout,
                                             HudWidget.HudSetting setting, int rowY,
                                             int mouseX, int mouseY) {
         if (setting == null || !setting.enabled().getAsBoolean() || safeOptions(setting).isEmpty()) {
@@ -2510,11 +2509,11 @@ public class HudEditorScreen extends Screen {
 
             if (useMinecraftTheme()) {
                 int color = selected ? 0xFFFFFFA0 : minecraftTextColor(hovered, false);
-                ctx.drawCenteredTextWithShadow(
-                        textRenderer,
-                        Text.literal(label),
+                ctx.centeredText(
+                        font,
+                        Component.literal(label),
                         optionBounds.x + optionBounds.width / 2,
-                        optionBounds.y + (optionBounds.height - textRenderer.fontHeight) / 2,
+                        optionBounds.y + (optionBounds.height - font.lineHeight) / 2,
                         color
                 );
                 continue;
@@ -2531,11 +2530,11 @@ public class HudEditorScreen extends Screen {
             }
 
             if (index > 0) {
-                ctx.drawHorizontalLine(optionBounds.x + 3, optionBounds.right() - 3, optionBounds.y, DIVIDER_COLOR);
+                ctx.horizontalLine(optionBounds.x + 3, optionBounds.right() - 3, optionBounds.y, DIVIDER_COLOR);
             }
 
-            ctx.drawText(
-                    textRenderer,
+            ctx.text(
+                    font,
                     label,
                     optionBounds.x + 5,
                     optionBounds.y + 4,
@@ -2545,7 +2544,7 @@ public class HudEditorScreen extends Screen {
         }
     }
 
-    private void drawPickButton(DrawContext ctx, int x, int y, int w, int h, int mouseX, int mouseY) {
+    private void drawPickButton(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int mouseX, int mouseY) {
         boolean hovered = inside(mouseX, mouseY, x, y, w, h);
         if (useMinecraftTheme()) {
             Rect rect = new Rect(x, y, w, h);
@@ -2557,10 +2556,10 @@ public class HudEditorScreen extends Screen {
         int bg = hovered ? MODAL_CONTROL_HOVER_COLOR : MODAL_CONTROL_FILL_COLOR;
         ctx.fill(x, y, x + w, y + h, bg);
         drawBorder(ctx, x, y, w, h, UI_BORDER_DARK);
-        ctx.drawText(textRenderer, "Pick", x + 18, y + 3, MODAL_TEXT_COLOR, false);
+        ctx.text(font, "Pick", x + 18, y + 3, MODAL_TEXT_COLOR, false);
     }
 
-    private void drawCustomAddButton(DrawContext ctx, int x, int y, int mouseX, int mouseY) {
+    private void drawCustomAddButton(GuiGraphicsExtractor ctx, int x, int y, int mouseX, int mouseY) {
         boolean hovered = inside(mouseX, mouseY, x, y, CUSTOM_ADD_W, 14);
         if (useMinecraftTheme()) {
             Rect rect = new Rect(x, y, CUSTOM_ADD_W, 14);
@@ -2571,10 +2570,10 @@ public class HudEditorScreen extends Screen {
 
         ctx.fill(x, y, x + CUSTOM_ADD_W, y + 14, hovered ? MODAL_CONTROL_HOVER_COLOR : MODAL_CONTROL_FILL_COLOR);
         drawBorder(ctx, x, y, CUSTOM_ADD_W, 14, UI_BORDER_DARK);
-        ctx.drawText(textRenderer, "Add", x + 12, y + 3, MODAL_TEXT_COLOR, false);
+        ctx.text(font, "Add", x + 12, y + 3, MODAL_TEXT_COLOR, false);
     }
 
-    private void drawSettingsScrollbar(DrawContext ctx, Rect viewport) {
+    private void drawSettingsScrollbar(GuiGraphicsExtractor ctx, Rect viewport) {
         if (settingsMaxScroll <= 0) {
             return;
         }
@@ -2590,12 +2589,12 @@ public class HudEditorScreen extends Screen {
         ctx.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, SCROLL_THUMB_COLOR);
     }
 
-    private void drawSwatch(DrawContext ctx, int x, int y, int color) {
+    private void drawSwatch(GuiGraphicsExtractor ctx, int x, int y, int color) {
         ctx.fill(x, y, x + 12, y + 12, color);
         drawBorder(ctx, x, y, 12, 12, UI_BORDER_DARK);
     }
 
-    private void drawTogglePill(DrawContext ctx, int x, int y, int w, int h, boolean on, boolean enabled) {
+    private void drawTogglePill(GuiGraphicsExtractor ctx, int x, int y, int w, int h, boolean on, boolean enabled) {
         if (useMinecraftTheme()) {
             Rect rect = new Rect(x, y, w, h);
             drawMinecraftButton(ctx, rect, on, !enabled);
@@ -2612,10 +2611,10 @@ public class HudEditorScreen extends Screen {
         drawBorder(ctx, x, y, w, h, UI_BORDER_DARK);
 
         int textColor = enabled ? UI_BORDER_DARK : shadeColor(UI_BORDER_DARK, 0.65f);
-        ctx.drawText(textRenderer, on ? "ON" : "OFF", x + 10, y + 3, textColor, false);
+        ctx.text(font, on ? "ON" : "OFF", x + 10, y + 3, textColor, false);
     }
 
-    private void drawResetButton(DrawContext ctx, int x, int y, int mouseX, int mouseY) {
+    private void drawResetButton(GuiGraphicsExtractor ctx, int x, int y, int mouseX, int mouseY) {
         boolean hovered = inside(mouseX, mouseY, x, y, RESET_W, RESET_H);
         if (useMinecraftTheme()) {
             Rect rect = new Rect(x, y, RESET_W, RESET_H);
@@ -2628,20 +2627,20 @@ public class HudEditorScreen extends Screen {
 
         ctx.fill(x, y, x + RESET_W, y + RESET_H, bg);
         drawBorder(ctx, x, y, RESET_W, RESET_H, UI_BORDER_DARK);
-        ctx.drawText(textRenderer, "R", x + 4, y + 3, MODAL_TEXT_COLOR, false);
+        ctx.text(font, "R", x + 4, y + 3, MODAL_TEXT_COLOR, false);
     }
 
-    private void drawSectionRow(DrawContext ctx, SettingsLayout layout, int rowY, String label) {
-        ctx.drawText(textRenderer, label, layout.startX, rowY, MODAL_SECTION_COLOR, false);
+    private void drawSectionRow(GuiGraphicsExtractor ctx, SettingsLayout layout, int rowY, String label) {
+        ctx.text(font, label, layout.startX, rowY, MODAL_SECTION_COLOR, false);
 
-        int dividerX = layout.startX + textRenderer.getWidth(label) + 6;
-        int dividerY = rowY + (textRenderer.fontHeight / 2);
+        int dividerX = layout.startX + font.width(label) + 6;
+        int dividerY = rowY + (font.lineHeight / 2);
         if (dividerX < layout.resetX - 4) {
-            ctx.drawHorizontalLine(dividerX, layout.resetX - 4, dividerY, MODAL_SECTION_DIVIDER_COLOR);
+            ctx.horizontalLine(dividerX, layout.resetX - 4, dividerY, MODAL_SECTION_DIVIDER_COLOR);
         }
     }
 
-    private void drawSliderRow(DrawContext ctx, SettingsLayout layout, int rowY,
+    private void drawSliderRow(GuiGraphicsExtractor ctx, SettingsLayout layout, int rowY,
                                float value, float min, float max, float step, boolean enabled) {
         int barX = layout.sliderBarX;
         int barY = rowY - 1;
@@ -2659,10 +2658,10 @@ public class HudEditorScreen extends Screen {
             drawMinecraftButton(ctx, new Rect(knobX, barY - 2, knobWidth, barH + 4), enabled, !enabled);
 
             String displayValue = (step >= 1f) ? String.format("%.0f", value) : String.format("%.2f", value);
-            ctx.drawText(
-                    textRenderer,
+            ctx.text(
+                    font,
                     displayValue,
-                    barX + (barW / 2) - (textRenderer.getWidth(displayValue) / 2),
+                    barX + (barW / 2) - (font.width(displayValue) / 2),
                     rowY + 1,
                     enabled ? 0xFFE0E0E0 : 0xFFA0A0A0,
                     false
@@ -2681,8 +2680,8 @@ public class HudEditorScreen extends Screen {
         ctx.fill(knobX, barY, knobX + 4, barY + barH, enabled ? SLIDER_KNOB_COLOR : SLIDER_KNOB_DISABLED_COLOR);
 
         String displayValue = (step >= 1f) ? String.format("%.0f", value) : String.format("%.2f", value);
-        ctx.drawText(textRenderer, displayValue,
-                barX + (barW / 2) - (textRenderer.getWidth(displayValue) / 2),
+        ctx.text(font, displayValue,
+                barX + (barW / 2) - (font.width(displayValue) / 2),
                 rowY + 1,
                 enabled ? MODAL_VALUE_TEXT_COLOR : MODAL_DISABLED_TEXT_COLOR,
                 false
@@ -2693,43 +2692,43 @@ public class HudEditorScreen extends Screen {
         return activeTheme == EditorTheme.MINECRAFT_DEFAULT;
     }
 
-    private void renderMinecraftMenuBackground(DrawContext ctx) {
+    private void renderMinecraftMenuBackground(GuiGraphicsExtractor ctx) {
         int tile = 32;
         for (int x = 0; x < this.width; x += tile) {
             for (int y = 0; y < this.height; y += tile) {
                 int w = Math.min(tile, this.width - x);
                 int h = Math.min(tile, this.height - y);
-                ctx.drawTexture(RenderPipelines.GUI_TEXTURED, VANILLA_MENU_BACKGROUND_TEXTURE, x, y, 0, 0, w, h, tile, tile);
+                ctx.blit(RenderPipelines.GUI_TEXTURED, VANILLA_MENU_BACKGROUND_TEXTURE, x, y, 0, 0, w, h, tile, tile);
             }
         }
         ctx.fill(0, 0, this.width, this.height, viewMode == ViewMode.LAYOUT ? 0x22000000 : 0x44000000);
     }
 
-    private void drawMinecraftButton(DrawContext ctx, Rect rect, boolean hovered, boolean disabled) {
+    private void drawMinecraftButton(GuiGraphicsExtractor ctx, Rect rect, boolean hovered, boolean disabled) {
         Identifier sprite = disabled ? VANILLA_BUTTON_DISABLED_SPRITE : (hovered ? VANILLA_BUTTON_HOVERED_SPRITE : VANILLA_BUTTON_SPRITE);
-        ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, sprite, rect.x, rect.y, rect.width, rect.height);
+        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, rect.x, rect.y, rect.width, rect.height);
     }
 
-    private void drawMinecraftTextField(DrawContext ctx, Rect rect, boolean focused) {
-        ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, focused ? VANILLA_TEXT_FIELD_HIGHLIGHTED_SPRITE : VANILLA_TEXT_FIELD_SPRITE, rect.x, rect.y, rect.width, rect.height);
+    private void drawMinecraftTextField(GuiGraphicsExtractor ctx, Rect rect, boolean focused) {
+        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, focused ? VANILLA_TEXT_FIELD_HIGHLIGHTED_SPRITE : VANILLA_TEXT_FIELD_SPRITE, rect.x, rect.y, rect.width, rect.height);
     }
 
-    private void drawMinecraftCenteredLabel(DrawContext ctx, Rect rect, String label, boolean highlighted) {
+    private void drawMinecraftCenteredLabel(GuiGraphicsExtractor ctx, Rect rect, String label, boolean highlighted) {
 
         if (useMinecraftTheme()) {
-            ctx.drawCenteredTextWithShadow(
-                    textRenderer,
-                    Text.literal(label),
+            ctx.centeredText(
+                    font,
+                    Component.literal(label),
                     rect.x + rect.width / 2,
-                    rect.y + (rect.height - textRenderer.fontHeight) / 2,
+                    rect.y + (rect.height - font.lineHeight) / 2,
                     minecraftTextColor(highlighted, false)
             );
         } else {
-            ctx.drawCenteredTextWithShadow(
-                    textRenderer,
-                    Text.literal(label),
+            ctx.centeredText(
+                    font,
+                    Component.literal(label),
                     rect.x + rect.width / 2 + 1,
-                    rect.y + (rect.height - textRenderer.fontHeight) / 2 + 1,
+                    rect.y + (rect.height - font.lineHeight) / 2 + 1,
                     minecraftTextColor(highlighted, false)
             );
         }
@@ -2743,7 +2742,7 @@ public class HudEditorScreen extends Screen {
         return highlighted ? 0xFFFFFFA0 : 0xFFE0E0E0;
     }
 
-    private void renderThemeDropdown(DrawContext ctx, int mouseX, int mouseY) {
+    private void renderThemeDropdown(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         Rect listBounds = themeDropdownListBounds();
         if (useMinecraftTheme()) {
 //            ctx.drawGuiTexture(RenderPipelines.GUI_TEXTURED, VANILLA_POPUP_BACKGROUND_SPRITE, listBounds.x, listBounds.y, listBounds.width, listBounds.height + 15);
@@ -2762,11 +2761,11 @@ public class HudEditorScreen extends Screen {
 
             if (useMinecraftTheme()) {
                 int color = selected ? 0xFFFFFFA0 : minecraftTextColor(hovered, false);
-                ctx.drawCenteredTextWithShadow(
-                        textRenderer,
-                        Text.literal(trimToWidth(theme.label, option.width - 10)),
+                ctx.centeredText(
+                        font,
+                        Component.literal(trimToWidth(theme.label, option.width - 10)),
                         option.x + option.width / 2,
-                        option.y + (option.height - textRenderer.fontHeight) / 2,
+                        option.y + (option.height - font.lineHeight) / 2,
                         color
                 );
             } else {
@@ -2775,11 +2774,11 @@ public class HudEditorScreen extends Screen {
                 }
 
                 if (i > 0) {
-                    ctx.drawHorizontalLine(option.x + 4, option.right() - 4, option.y, DIVIDER_COLOR);
+                    ctx.horizontalLine(option.x + 4, option.right() - 4, option.y, DIVIDER_COLOR);
                 }
 
-                ctx.drawText(
-                        textRenderer,
+                ctx.text(
+                        font,
                         trimToWidth(theme.label, option.width - 12),
                         option.x + 6,
                         option.y + 5,
@@ -3138,17 +3137,17 @@ public class HudEditorScreen extends Screen {
 
     private int settingsRequiredModalWidth() {
         int requiredWidth = MODAL_MIN_W;
-        if (settingsWidget == null || textRenderer == null) {
+        if (settingsWidget == null || font == null) {
             return requiredWidth;
         }
 
-        int titleWidth = textRenderer.getWidth(settingsWidget.getName() + " Settings");
+        int titleWidth = font.width(settingsWidget.getName() + " Settings");
         requiredWidth = Math.max(requiredWidth, MODAL_PAD + titleWidth + 24 + MODAL_PAD);
 
         boolean grouped = false;
         for (HudWidget.HudSetting setting : safeSettings(settingsWidget)) {
             int labelStart = grouped ? MODAL_PAD + 10 : MODAL_PAD;
-            int labelWidth = textRenderer.getWidth(setting.label());
+            int labelWidth = font.width(setting.label());
             int rightReservedWidth = switch (setting.type()) {
                 case TOGGLE -> MODAL_PAD + RESET_W + SETTINGS_RESET_GAP + SETTINGS_TOGGLE_W;
                 case COLOR -> MODAL_PAD + RESET_W + SETTINGS_RESET_GAP + SETTINGS_CONTROL_W + SETTINGS_COLOR_SWATCH_W;
@@ -3182,7 +3181,7 @@ public class HudEditorScreen extends Screen {
 
         int visibleContentHeight = Math.max(1, modalHeight() - 29);
         settingsMaxScroll = Math.max(0, settingsContentHeight() - visibleContentHeight);
-        settingsScroll = MathHelper.clamp(settingsScroll, 0, settingsMaxScroll);
+        settingsScroll = Mth.clamp(settingsScroll, 0, settingsMaxScroll);
     }
 
     private int customAddX(SettingsLayout layout) {
@@ -3233,13 +3232,13 @@ public class HudEditorScreen extends Screen {
         };
     }
 
-    private boolean drawIconIfPresent(DrawContext ctx, String resourcePath, int x, int y, int size) {
+    private boolean drawIconIfPresent(GuiGraphicsExtractor ctx, String resourcePath, int x, int y, int size) {
         Identifier texture = iconIdentifier(resourcePath);
         if (texture == null) {
             return false;
         }
 
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, size, size, size, size);
+        ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, size, size, size, size);
         return true;
     }
 
@@ -3247,42 +3246,42 @@ public class HudEditorScreen extends Screen {
         if (resourcePath == null || resourcePath.isBlank()) {
             return null;
         }
-        return Identifier.of(LegendsAddon.MOD_ID, resourcePath);
+        return Identifier.fromNamespaceAndPath(LegendsAddon.MOD_ID, resourcePath);
     }
 
     private String trimToWidth(String text, int maxWidth) {
-        if (textRenderer.getWidth(text) <= maxWidth) {
+        if (font.width(text) <= maxWidth) {
             return text;
         }
 
         String clipped = text;
-        while (!clipped.isEmpty() && textRenderer.getWidth(clipped + "...") > maxWidth) {
+        while (!clipped.isEmpty() && font.width(clipped + "...") > maxWidth) {
             clipped = clipped.substring(0, clipped.length() - 1);
         }
         return clipped.isEmpty() ? text : clipped + "...";
     }
 
-    private String boundKeyName(KeyBinding keyBinding) {
-        return keyBinding == null ? "Unbound" : keyBinding.getBoundKeyLocalizedText().getString();
+    private String boundKeyName(KeyMapping keyBinding) {
+        return keyBinding == null ? "Unbound" : keyBinding.getTranslatedKeyMessage().getString();
     }
 
-    private void applyCapturedKeybind(KeybindRow row, InputUtil.Key key) {
+    private void applyCapturedKeybind(KeybindRow row, InputConstants.Key key) {
         if (row == null) {
             return;
         }
 
-        KeyBinding binding = row.bindingSupplier.get();
+        KeyMapping binding = row.bindingSupplier.get();
         if (binding == null) {
             editingKeybindRow = null;
             return;
         }
 
-        binding.setBoundKey(key);
-        KeyBinding.updateKeysByCode();
+        binding.setKey(key);
+        KeyMapping.resetMapping();
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client != null && client.options != null) {
-            client.options.write();
+            client.options.save();
         }
 
         editingKeybindRow = null;
@@ -3308,11 +3307,11 @@ public class HudEditorScreen extends Screen {
         return Math.max(0, Math.min(255, value));
     }
 
-    private void drawBorder(DrawContext ctx, int x, int y, int width, int height, int color) {
-        ctx.drawVerticalLine(x, y, y + height, color);
-        ctx.drawVerticalLine(x + width, y, y + height, color);
-        ctx.drawHorizontalLine(x, x + width, y, color);
-        ctx.drawHorizontalLine(x, x + width, y + height, color);
+    private void drawBorder(GuiGraphicsExtractor ctx, int x, int y, int width, int height, int color) {
+        ctx.verticalLine(x, y, y + height, color);
+        ctx.verticalLine(x + width, y, y + height, color);
+        ctx.horizontalLine(x, x + width, y, color);
+        ctx.horizontalLine(x, x + width, y + height, color);
     }
 
     private enum ViewMode {
@@ -3385,7 +3384,7 @@ public class HudEditorScreen extends Screen {
 
     @FunctionalInterface
     private interface KeyBindingSupplier {
-        KeyBinding get();
+        KeyMapping get();
     }
 
     private record SettingsLayout(int startX, int startY, int nestedStartX,

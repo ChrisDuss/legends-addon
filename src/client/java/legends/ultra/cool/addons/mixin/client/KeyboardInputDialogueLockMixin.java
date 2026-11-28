@@ -1,43 +1,43 @@
 package legends.ultra.cool.addons.mixin.client;
 
 import legends.ultra.cool.addons.hud.widget.otherTypes.BetterDialogueWidget;
-import net.minecraft.client.input.Input;
-import net.minecraft.client.input.KeyboardInput;
-import net.minecraft.util.PlayerInput;
-import net.minecraft.util.math.Vec2f;
+import net.minecraft.client.player.ClientInput;
+import net.minecraft.client.player.KeyboardInput;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec2;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(KeyboardInput.class)
-public abstract class KeyboardInputDialogueLockMixin extends Input {
+public abstract class KeyboardInputDialogueLockMixin extends ClientInput {
     @Inject(method = "tick", at = @At("TAIL"))
     private void legends$lockDialogueMovement(CallbackInfo ci) {
-        boolean consumedSpace = BetterDialogueWidget.handleSpaceDialogueAction(this.playerInput.jump());
+        boolean consumedSpace = BetterDialogueWidget.handleSpaceDialogueAction(this.keyPresses.jump());
         if (!BetterDialogueWidget.shouldLockPlayerInput()) {
             if (consumedSpace) {
-                this.playerInput = withoutJump(this.playerInput);
+                this.keyPresses = withoutJump(this.keyPresses);
             }
             return;
         }
 
-        this.playerInput = PlayerInput.DEFAULT;
-        this.movementVector = Vec2f.ZERO;
+        this.keyPresses = Input.EMPTY;
+        this.moveVector = Vec2.ZERO;
     }
 
-    private static PlayerInput withoutJump(PlayerInput input) {
+    private static Input withoutJump(Input input) {
         if (input == null) {
-            return PlayerInput.DEFAULT;
+            return Input.EMPTY;
         }
 
-        return new PlayerInput(
+        return new Input(
                 input.forward(),
                 input.backward(),
                 input.left(),
                 input.right(),
                 false,
-                input.sneak(),
+                input.shift(),
                 input.sprint()
         );
     }

@@ -3,16 +3,16 @@ package legends.ultra.cool.addons.mixin.client;
 import legends.ultra.cool.addons.LegendsAddon;
 import legends.ultra.cool.addons.update.UpdateManager;
 import legends.ultra.cool.addons.update.UpdateManifest;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.LogoDrawer;
-import net.minecraft.client.gui.screen.ConfirmScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.LogoRenderer;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class TitleScreenMixin extends Screen {
     @Unique
     private static final Identifier LEGENDS_TITLE_TEXTURE =
-            Identifier.of(LegendsAddon.MOD_ID, "textures/legends_addon_title.png");
+            Identifier.fromNamespaceAndPath(LegendsAddon.MOD_ID, "textures/legends_addon_title.png");
     @Unique
     private static final int TITLE_TEXTURE_WIDTH = 1024;
     @Unique
@@ -40,20 +40,20 @@ public abstract class TitleScreenMixin extends Screen {
     @Unique
     private static final int TITLE_MAX_WIDTH = 680;
     @Unique
-    private ButtonWidget legends$updateButton;
+    private Button legends$updateButton;
 
-    protected TitleScreenMixin(Text title) {
+    protected TitleScreenMixin(Component title) {
         super(title);
     }
 
     @Inject(method = "init", at = @At("TAIL"))
     private void legends$addUpdateButton(CallbackInfo ci) {
         int buttonY = this.height / 4 + 48 + 96 + 20;
-        this.legends$updateButton = ButtonWidget.builder(UpdateManager.getButtonText(), button -> legends$handleUpdateButton())
-                .dimensions(this.width / 2 - 100, buttonY, 200, 20)
+        this.legends$updateButton = Button.builder(UpdateManager.getButtonText(), button -> legends$handleUpdateButton())
+                .bounds(this.width / 2 - 100, buttonY, 200, 20)
                 .build();
         this.legends$updateButton.active = UpdateManager.isButtonActive();
-        addDrawableChild(this.legends$updateButton);
+        addRenderableWidget(this.legends$updateButton);
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
@@ -67,13 +67,13 @@ public abstract class TitleScreenMixin extends Screen {
     }
 
     @Redirect(
-            method = "render",
+            method = "extractRenderState",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/LogoDrawer;draw(Lnet/minecraft/client/gui/DrawContext;IF)V"
+                    target = "Lnet/minecraft/client/gui/components/LogoRenderer;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IF)V"
             )
     )
-    private void legends$replaceVanillaTitle(LogoDrawer logoDrawer, DrawContext ctx, int screenWidth, float alpha) {
+    private void legends$replaceVanillaTitle(LogoRenderer logoDrawer, GuiGraphicsExtractor ctx, int screenWidth, float alpha) {
         int maxAllowedWidth = Math.max(TITLE_MIN_WIDTH, this.width - TITLE_SIDE_MARGIN);
         int drawWidth = Math.min(TITLE_MAX_WIDTH, maxAllowedWidth);
         drawWidth = Math.max(TITLE_MIN_WIDTH, Math.min(drawWidth, Math.round(this.width * 0.54f)));
@@ -81,9 +81,9 @@ public abstract class TitleScreenMixin extends Screen {
 
         int x = (this.width - drawWidth) / 2;
         int y = TITLE_TOP_MARGIN;
-        int color = ColorHelper.getWhite(logoDrawer.shouldIgnoreAlpha() ? 1.0f : alpha);
+        int color = ARGB.white(logoDrawer.keepLogoThroughFade() ? 1.0f : alpha);
 
-        ctx.drawTexture(
+        ctx.blit(
                 RenderPipelines.GUI_TEXTURED,
                 LEGENDS_TITLE_TEXTURE,
                 x,
@@ -102,7 +102,7 @@ public abstract class TitleScreenMixin extends Screen {
 
     @Unique
     private void legends$handleUpdateButton() {
-        if (this.client == null) {
+        if (this.minecraft == null) {
             return;
         }
 
@@ -117,15 +117,15 @@ public abstract class TitleScreenMixin extends Screen {
         }
 
         Screen titleScreen = (Screen) (Object) this;
-        Text title = Text.literal("Update Legends Addon?");
-        Text message = Text.literal("Install " + UpdateManager.getInstalledVersion() + " -> " + manifest.version()
+        Component title = Component.literal("Update Legends Addon?");
+        Component message = Component.literal("Install " + UpdateManager.getInstalledVersion() + " -> " + manifest.version()
                 + ". Restart Minecraft after the download finishes.");
 
-        this.client.setScreen(new ConfirmScreen(confirmed -> {
-            this.client.setScreen(titleScreen);
+        this.minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
+            this.minecraft.gui.setScreen(titleScreen);
             if (confirmed) {
-                UpdateManager.downloadAndInstall(this.client);
+                UpdateManager.downloadAndInstall(this.minecraft);
             }
-        }, title, message, Text.literal("Download"), Text.literal("Cancel")));
+        }, title, message, Component.literal("Download"), Component.literal("Cancel")));
     }
 }

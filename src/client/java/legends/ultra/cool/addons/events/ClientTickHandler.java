@@ -11,7 +11,7 @@ import legends.ultra.cool.addons.overlay.ContainerOverlay;
 import legends.ultra.cool.addons.storage.VaultStorageManager;
 import legends.ultra.cool.addons.util.AddonServerGate;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 
 public class ClientTickHandler {
@@ -52,7 +52,7 @@ public class ClientTickHandler {
                     }
 
                     if (widget instanceof MobKillTracker tracker) {
-                        if (!tracker.isEnabled() || client.player == null || client.world == null) {
+                        if (!tracker.isEnabled() || client.player == null || client.level == null) {
                             MobKillTracker.clearTransientTracking();
                             return;
                         }
@@ -62,7 +62,7 @@ public class ClientTickHandler {
                 });
             }
 
-            boolean isContainerOpen = client.currentScreen instanceof HandledScreen<?>;
+            boolean isContainerOpen = client.gui.screen() instanceof AbstractContainerScreen<?>;
             if (addonEnabled) {
                 if (isContainerOpen) {
                     containerTicks++;

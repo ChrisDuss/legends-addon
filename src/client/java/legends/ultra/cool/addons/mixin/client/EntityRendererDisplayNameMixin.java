@@ -5,16 +5,16 @@ import legends.ultra.cool.addons.hud.widget.otherTypes.NameplateWidget;
 import legends.ultra.cool.addons.util.CustomNameplateState;
 import legends.ultra.cool.addons.util.EntityDebug;
 import legends.ultra.cool.addons.util.UiVisibility;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityAttachmentType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.decoration.MannequinEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityAttachment;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 
 @Mixin(EntityRenderer.class)
@@ -32,11 +33,11 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
     private static final int CLEANUP_EVERY_TICKS = 100;
     private static final int DROP_IF_NOT_USED_FOR_TICKS = 200;
 
-    private static final Map<Integer, Text> TEXT_CACHE = new HashMap<>();
+    private static final Map<Integer, Component> TEXT_CACHE = new HashMap<>();
     private static final Map<Integer, Integer> NEXT_UPDATE_TICK = new HashMap<>();
     private static final Map<Integer, Integer> LAST_USED_TICK = new HashMap<>();
 
-    @Inject(method = "updateRenderState", at = @At("TAIL"))
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void legends$forceAndOverrideDisplayName(T entity, S state, float tickDelta, CallbackInfo ci) {
         if (UiVisibility.isHudHidden()) return;
 
@@ -45,18 +46,18 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
 
         float range = WidgetConfigManager.getFloat("Nameplates", "range", 50f);
         double maxSq = (double) range * (double) range;
-        if (state.squaredDistanceToCamera >= maxSq) return;
+        if (state.distanceToCameraSq >= maxSq) return;
 
         if (!NameplateWidget.isEnabledGlobal()) return;
         if (!(entity instanceof LivingEntity living)) return;
         if (!living.isAlive()) return;
-        if (entity instanceof PlayerEntity) return;
-        if (entity instanceof MannequinEntity) return;
-        if (entity instanceof ArmorStandEntity) return;
+        if (entity instanceof Player) return;
+        if (entity instanceof Mannequin) return;
+        if (entity instanceof ArmorStand) return;
 
         customState.legends$setCustomNameplatePos(resolveNameLabelPos(entity, tickDelta, acc));
 
-        int now = entity.age;
+        int now = entity.tickCount;
         int id = entity.getId();
         double[] stats = EntityDebug.getMobStats(living);
         customState.legends$setHealth(stats[0]);
@@ -68,9 +69,10 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
             mobName = mobName.substring(0, bracket).trim();
         }
 
-        customState.legends$setCustomNameText(Text.literal(mobName));
+        customState.legends$setCustomNameText(Component.literal(mobName));
         customState.legends$setCustomStatsText(
-                Text.literal("§c" + stats[0] + "\u2764 §r| §2" + stats[2] + "\ud83d\udee1 §r| §c" + stats[3] + "\u2694")
+                Component.literal("§c" + String.format(Locale.ROOT, "%.2f", stats[0])
+                        + "\u2764 §r| §2" + stats[2] + "\ud83d\udee1 §r| §c" + stats[3] + "\u2694")
         );
 
         if (!NameplateWidget.shouldShowNameText()
@@ -83,7 +85,7 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
 
         Integer next = NEXT_UPDATE_TICK.get(id);
         if (next != null && now < next) {
-            Text cached = TEXT_CACHE.get(id);
+            Component cached = TEXT_CACHE.get(id);
             if (cached != null) {
                 LAST_USED_TICK.put(id, now);
                 customState.legends$setCustomNameplate(cached);
@@ -94,7 +96,7 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
             }
         }
 
-        Text custom = Text.empty();
+        Component custom = Component.empty();
 
         TEXT_CACHE.put(id, custom);
         NEXT_UPDATE_TICK.put(id, now + UPDATE_EVERY_TICKS);
@@ -106,15 +108,15 @@ public abstract class EntityRendererDisplayNameMixin<T extends Entity, S extends
         if ((now % CLEANUP_EVERY_TICKS) == 0) cleanupCache(now);
     }
 
-    private static <T extends Entity> Vec3d resolveNameLabelPos(T entity, float tickDelta, EntityRenderStateAccessor acc) {
+    private static <T extends Entity> Vec3 resolveNameLabelPos(T entity, float tickDelta, EntityRenderStateAccessor acc) {
         if (acc.legends$getNameLabelPos() != null) {
             return acc.legends$getNameLabelPos();
         }
 
-        return entity.getAttachments().getPointNullable(
-                EntityAttachmentType.NAME_TAG,
+        return entity.getAttachments().getNullable(
+                EntityAttachment.NAME_TAG,
                 0,
-                entity.getLerpedYaw(tickDelta)
+                entity.getYRot(tickDelta)
         );
     }
 

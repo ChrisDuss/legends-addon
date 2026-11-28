@@ -4,63 +4,63 @@ import legends.ultra.cool.addons.hud.widget.Defense;
 import legends.ultra.cool.addons.hud.widget.Health;
 import legends.ultra.cool.addons.hud.widget.Mana;
 import legends.ultra.cool.addons.hud.widget.otherTypes.UIToggle;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.hud.InGameHud;
-import net.minecraft.client.gui.hud.bar.Bar;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.contextualbar.ContextualBar;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(InGameHud.class)
+@Mixin(Hud.class)
 public class HudManip {
-    private Text legends$overlayBackup;
+    private Component legends$overlayBackup;
 
-    @Inject(method = "renderHealthBar", at = @At("HEAD"), cancellable = true)
-    private void legends$hideHealthBar(DrawContext context, PlayerEntity player, int x, int y, int lines, int regeneratingHeartIndex, float maxHealth, int lastHealth, int health, int absorption, boolean blinking, CallbackInfo ci) {
+    @Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
+    private void legends$hideHealthBar(GuiGraphicsExtractor context, Player player, int x, int y, int lines, int regeneratingHeartIndex, float maxHealth, int lastHealth, int health, int absorption, boolean blinking, CallbackInfo ci) {
         if (UIToggle.shouldHideHealthBar()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "renderFood", at = @At("HEAD"), cancellable = true)
-    private void legends$hideFoodBar(DrawContext context, PlayerEntity player, int top, int right, CallbackInfo ci) {
+    @Inject(method = "extractFood", at = @At("HEAD"), cancellable = true)
+    private void legends$hideFoodBar(GuiGraphicsExtractor context, Player player, int top, int right, CallbackInfo ci) {
         if (UIToggle.shouldHideFoodBar()) {
             ci.cancel();
         }
     }
 
     @Redirect(
-            method = "renderMainHud",
+            method = "extractHotbarAndDecorations",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/hud/bar/Bar;drawExperienceLevel(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/font/TextRenderer;I)V"
+                    target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;I)V"
             )
     )
-    private void legends$hideExperienceLevel(DrawContext context, TextRenderer textRenderer, int experienceLevel) {
+    private void legends$hideExperienceLevel(GuiGraphicsExtractor context, Font textRenderer, int experienceLevel) {
         if (!UIToggle.shouldHideXpBar()) {
-            Bar.drawExperienceLevel(context, textRenderer, experienceLevel);
+            ContextualBar.extractExperienceLevel(context, textRenderer, experienceLevel);
         }
     }
 
-    @Inject(method = "renderOverlayMessage", at = @At("HEAD"))
-    private void legends$stripHealthOverlay(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    @Inject(method = "extractOverlayMessage", at = @At("HEAD"))
+    private void legends$stripHealthOverlay(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
         InGameHudAccessor accessor = (InGameHudAccessor) this;
-        Text overlay = accessor.legends$getOverlayMessage();
+        Component overlay = accessor.legends$getOverlayMessage();
         legends$overlayBackup = overlay;
-        Text stripped = Health.stripHealthOverlay(overlay);
+        Component stripped = Health.stripHealthOverlay(overlay);
         stripped = Mana.stripManaOverlay(stripped);
         stripped = Defense.stripDefenseOverlay(stripped);
         accessor.legends$setOverlayMessage(stripped);
     }
 
-    @Inject(method = "renderOverlayMessage", at = @At("RETURN"))
-    private void legends$restoreOverlay(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+    @Inject(method = "extractOverlayMessage", at = @At("RETURN"))
+    private void legends$restoreOverlay(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
         ((InGameHudAccessor) this).legends$setOverlayMessage(legends$overlayBackup);
         legends$overlayBackup = null;
     }

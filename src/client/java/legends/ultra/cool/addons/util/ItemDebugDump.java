@@ -8,15 +8,14 @@ import com.mojang.serialization.DynamicOps;
 import legends.ultra.cool.addons.LegendsAddon;
 import legends.ultra.cool.addons.data.AddonConfigPaths;
 import legends.ultra.cool.addons.mixin.client.HandledScreenAccessor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtElement;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.text.Text;
-
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import java.io.Reader;
 import java.io.Writer;
 import java.lang.reflect.Type;
@@ -33,7 +32,7 @@ public final class ItemDebugDump {
     private ItemDebugDump() {
     }
 
-    public static void dumpHoveredItem(MinecraftClient client) {
+    public static void dumpHoveredItem(Minecraft client) {
         if (client == null) {
             return;
         }
@@ -41,13 +40,13 @@ public final class ItemDebugDump {
         ItemStack stack = getHoveredStack(client);
         if (stack == null || stack.isEmpty()) {
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("[LegendsAddon] No hovered item."), false);
+                client.player.sendSystemMessage(Component.literal("[LegendsAddon] No hovered item."));
             }
             return;
         }
 
         ItemDumpEntry entry = new ItemDumpEntry();
-        entry.name = stack.getName().getString();
+        entry.name = stack.getHoverName().getString();
         entry.nbt = encodeStack(stack, client);
         entry.key = slugify(entry.name);
 
@@ -57,12 +56,12 @@ public final class ItemDebugDump {
         writeEntries(path, entries);
 
         if (client.player != null) {
-            client.player.sendMessage(Text.literal("[LegendsAddon] Dumped hovered item to " + path.getFileName()), false);
+            client.player.sendSystemMessage(Component.literal("[LegendsAddon] Dumped hovered item to " + path.getFileName()));
         }
     }
 
-    private static ItemStack getHoveredStack(MinecraftClient client) {
-        if (!(client.currentScreen instanceof HandledScreen<?> handledScreen)) {
+    private static ItemStack getHoveredStack(Minecraft client) {
+        if (!(client.gui.screen() instanceof AbstractContainerScreen<?> handledScreen)) {
             return ItemStack.EMPTY;
         }
 
@@ -71,23 +70,23 @@ public final class ItemDebugDump {
             return ItemStack.EMPTY;
         }
 
-        return slot.getStack();
+        return slot.getItem();
     }
 
-    private static String encodeStack(ItemStack stack, MinecraftClient client) {
-        if (client.world == null) {
+    private static String encodeStack(ItemStack stack, Minecraft client) {
+        if (client.level == null) {
             return "{}";
         }
 
-        RegistryWrapper.WrapperLookup registries = client.world.getRegistryManager();
-        DynamicOps<NbtElement> ops = registries.getOps(NbtOps.INSTANCE);
-        DataResult<NbtElement> result = ItemStack.CODEC.encodeStart(ops, stack);
+        HolderLookup.Provider registries = client.level.registryAccess();
+        DynamicOps<Tag> ops = registries.createSerializationContext(NbtOps.INSTANCE);
+        DataResult<Tag> result = ItemStack.CODEC.encodeStart(ops, stack);
         return result.resultOrPartial(error -> LegendsAddon.LOGGER.warn("[LegendsAddon] Item NBT encode failed: {}", error))
-                .map(NbtElement::toString)
+                .map(Tag::toString)
                 .orElse("{}");
     }
 
-    private static Path getDumpPath(MinecraftClient client) {
+    private static Path getDumpPath(Minecraft client) {
         return AddonConfigPaths.configFile(client, FILE_NAME);
     }
 

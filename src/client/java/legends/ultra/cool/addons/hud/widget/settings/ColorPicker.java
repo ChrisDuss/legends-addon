@@ -1,11 +1,10 @@
 package legends.ultra.cool.addons.hud.widget.settings;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public class ColorPicker {
 
@@ -77,8 +76,8 @@ public class ColorPicker {
         updateLayout();
     }
 
-    public void render(DrawContext ctx, int mouseX, int mouseY) {
-        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+    public void render(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
+        Font tr = Minecraft.getInstance().font;
 
         updateLayout();
         syncFromColor();
@@ -90,7 +89,7 @@ public class ColorPicker {
         drawBorder(ctx, x, y, w, h, 0xFFFFFFFF);
 
         // Title
-        ctx.drawText(tr, "Color Picker", x + 8, y + 8, 0xFFFFFFFF, false);
+        ctx.text(tr, "Color Picker", x + 8, y + 8, 0xFFFFFFFF, false);
 
         int c = getColor.getAsInt();
         int rgb = c & 0xFFFFFF;
@@ -110,7 +109,7 @@ public class ColorPicker {
 
         // Hex display (optional)
         String hex = String.format("#%08X", c);
-        ctx.drawText(tr, hex, previewX, hexY, 0xFFCCCCCC, false);
+        ctx.text(tr, hex, previewX, hexY, 0xFFCCCCCC, false);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -186,7 +185,7 @@ public class ColorPicker {
         setColor.accept(out);
     }
 
-    private void drawColorArea(DrawContext ctx) {
+    private void drawColorArea(GuiGraphicsExtractor ctx) {
         int size = areaSize;
         int steps = Math.min(GRADIENT_STEPS, size);
         int hueRgb = hsvToRgb(hue, 1f, 1f);
@@ -214,7 +213,7 @@ public class ColorPicker {
         drawSelector(ctx, selX, selY, areaX, areaY, areaX + size - 1, areaY + size - 1);
     }
 
-    private void drawHueBar(DrawContext ctx) {
+    private void drawHueBar(GuiGraphicsExtractor ctx) {
         int steps = Math.min(GRADIENT_STEPS, hueH);
         for (int i = 0; i < steps; i++) {
             float h = (steps == 1) ? 0f : (i / (float) (steps - 1));
@@ -230,7 +229,7 @@ public class ColorPicker {
         drawBarMarker(ctx, hueX, hueY, hueW, hueH, markerY);
     }
 
-    private void drawAlphaBar(DrawContext ctx, int rgb) {
+    private void drawAlphaBar(GuiGraphicsExtractor ctx, int rgb) {
         int checker = 4;
         for (int cy = 0; cy < alphaH; cy += checker) {
             for (int cx = 0; cx < alphaW; cx += checker) {
@@ -261,7 +260,7 @@ public class ColorPicker {
         drawBarMarker(ctx, alphaX, alphaY, alphaW, alphaH, markerY);
     }
 
-    private void drawSelector(DrawContext ctx, int cx, int cy, int minX, int minY, int maxX, int maxY) {
+    private void drawSelector(GuiGraphicsExtractor ctx, int cx, int cy, int minX, int minY, int maxX, int maxY) {
         int half = 2;
         int x1 = clamp(cx - half, minX, maxX);
         int y1 = clamp(cy - half, minY, maxY);
@@ -275,7 +274,7 @@ public class ColorPicker {
         }
     }
 
-    private void drawBarMarker(DrawContext ctx, int x, int y, int w, int h, int markerY) {
+    private void drawBarMarker(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int markerY) {
         int top = clamp(markerY - 1, y, y + h - 1);
         int bot = clamp(markerY + 1, y, y + h - 1);
         ctx.fill(x - 1, top, x + w + 1, bot + 1, 0xFFFFFFFF);
@@ -408,10 +407,10 @@ public class ColorPicker {
         return (r << 16) | (g << 8) | b;
     }
 
-    private static void drawBorder(DrawContext ctx, int x, int y, int w, int h, int color) {
-        ctx.drawVerticalLine(x, y, y + h, color);
-        ctx.drawVerticalLine(x + w, y, y + h, color);
-        ctx.drawHorizontalLine(x, x + w, y, color);
-        ctx.drawHorizontalLine(x, x + w, y + h, color);
+    private static void drawBorder(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int color) {
+        ctx.verticalLine(x, y, y + h, color);
+        ctx.verticalLine(x + w, y, y + h, color);
+        ctx.horizontalLine(x, x + w, y, color);
+        ctx.horizontalLine(x, x + w, y + h, color);
     }
 }

@@ -2,9 +2,8 @@ package legends.ultra.cool.addons.hud.widget;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.List;
 
 public class TimerWidget extends HudWidget {
@@ -41,8 +40,8 @@ public class TimerWidget extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
 
         final String w = getName();
         boolean bgToggle = WidgetConfigManager.getBool(w, "bgToggle", true);
@@ -55,8 +54,8 @@ public class TimerWidget extends HudWidget {
         );
 
         String text = timerText();
-        int width = client.textRenderer.getWidth(text) + 1;
-        int height = client.textRenderer.fontHeight;
+        int width = client.font.width(text) + 1;
+        int height = client.font.lineHeight;
         double textX = textAlignment.leftX(x, width);
 
         if (bgToggle) {
@@ -67,17 +66,17 @@ public class TimerWidget extends HudWidget {
             drawBorder(context, (int) (textX - 3), (int) (y - 3), width + 5, height + 5, brdColor);
         }
 
-        context.drawText(client.textRenderer, text, (int) textX + 1, (int) y + 1, textColor, !bgToggle);
+        context.text(client.font, text, (int) textX + 1, (int) y + 1, textColor, !bgToggle);
     }
 
     @Override
     public double getWidth() {
-        return MinecraftClient.getInstance().textRenderer.getWidth(timerText()) + 1;
+        return Minecraft.getInstance().font.width(timerText()) + 1;
     }
 
     @Override
     public double getHeight() {
-        return MinecraftClient.getInstance().textRenderer.fontHeight;
+        return Minecraft.getInstance().font.lineHeight;
     }
 
     @Override

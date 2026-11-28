@@ -3,18 +3,17 @@ package legends.ultra.cool.addons.util;
 import legends.ultra.cool.addons.hud.widget.otherTypes.ContainerValueWidget;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.mixin.client.HandledScreenAccessor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.MathHelper;
-
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,22 +48,22 @@ public final class ContainerValueScanner {
     private ContainerValueScanner() {
     }
 
-    public static void render(HandledScreen<?> screen, DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
         OverlayBox box = currentOverlayBox(screen, client);
         if (box == null) {
             return;
         }
 
-        drawLines(context, client.textRenderer, box.lines(), box.left(), box.top());
+        drawLines(context, client.font, box.lines(), box.left(), box.top());
     }
 
-    public static boolean mouseClicked(HandledScreen<?> screen, double mouseX, double mouseY, int button) {
+    public static boolean mouseClicked(AbstractContainerScreen<?> screen, double mouseX, double mouseY, int button) {
         if (button != 0 || !ContainerValueWidget.shouldDragLabel()) {
             return false;
         }
 
-        OverlayBox box = currentOverlayBox(screen, MinecraftClient.getInstance());
+        OverlayBox box = currentOverlayBox(screen, Minecraft.getInstance());
         if (box == null || !box.contains(mouseX, mouseY)) {
             return false;
         }
@@ -75,12 +74,12 @@ public final class ContainerValueScanner {
         return true;
     }
 
-    public static boolean mouseDragged(HandledScreen<?> screen, double mouseX, double mouseY, int button) {
+    public static boolean mouseDragged(AbstractContainerScreen<?> screen, double mouseX, double mouseY, int button) {
         if (!dragging || button != 0 || !ContainerValueWidget.shouldDragLabel()) {
             return false;
         }
 
-        OverlayBox box = currentOverlayBox(screen, MinecraftClient.getInstance());
+        OverlayBox box = currentOverlayBox(screen, Minecraft.getInstance());
         if (box == null) {
             return false;
         }
@@ -138,14 +137,14 @@ public final class ContainerValueScanner {
         return true;
     }
 
-    public static List<Text> withTotalSellValue(MinecraftClient client, ItemStack stack, List<Text> tooltip) {
+    public static List<Component> withTotalSellValue(Minecraft client, ItemStack stack, List<Component> tooltip) {
         if (client == null) {
             return tooltip;
         }
         return withTotalSellValue(stack, tooltip);
     }
 
-    public static List<Text> withTotalSellValue(ItemStack stack, List<Text> tooltip) {
+    public static List<Component> withTotalSellValue(ItemStack stack, List<Component> tooltip) {
         if (!ContainerValueWidget.shouldShowStackTooltipTotal()
                 || stack == null
                 || stack.isEmpty()
@@ -168,12 +167,12 @@ public final class ContainerValueScanner {
             return tooltip;
         }
 
-        List<Text> withTotal = new ArrayList<>(tooltip);
-        withTotal.add(Text.literal(formatCoins(totalValue) + " Total Sell Value").formatted(Formatting.GOLD));
+        List<Component> withTotal = new ArrayList<>(tooltip);
+        withTotal.add(Component.literal(formatCoins(totalValue) + " Total Sell Value").withStyle(ChatFormatting.GOLD));
         return List.copyOf(withTotal);
     }
 
-    public static BigDecimal stackSellValue(MinecraftClient client, ItemStack stack) {
+    public static BigDecimal stackSellValue(Minecraft client, ItemStack stack) {
         if (client == null || stack == null || stack.isEmpty()) {
             return ZERO_VALUE;
         }
@@ -185,18 +184,18 @@ public final class ContainerValueScanner {
         return safeMultiply(perItemValue, stack.getCount());
     }
 
-    private static ValueTotals scan(HandledScreen<?> screen, MinecraftClient client) {
+    private static ValueTotals scan(AbstractContainerScreen<?> screen, Minecraft client) {
         BigDecimal containerValue = ZERO_VALUE;
         BigDecimal inventoryValue = ZERO_VALUE;
         boolean hasContainerSlots = false;
 
-        for (Slot slot : screen.getScreenHandler().slots) {
-            if (slot == null || !slot.hasStack()) {
+        for (Slot slot : screen.getMenu().slots) {
+            if (slot == null || !slot.hasItem()) {
                 continue;
             }
 
-            boolean playerInventory = slot.inventory instanceof PlayerInventory;
-            BigDecimal value = stackSellValue(client, slot.getStack());
+            boolean playerInventory = slot.container instanceof Inventory;
+            BigDecimal value = stackSellValue(client, slot.getItem());
             if (playerInventory) {
                 inventoryValue = safeAdd(inventoryValue, value);
             } else {
@@ -220,7 +219,7 @@ public final class ContainerValueScanner {
         return List.copyOf(lines);
     }
 
-    private static OverlayBox currentOverlayBox(HandledScreen<?> screen, MinecraftClient client) {
+    private static OverlayBox currentOverlayBox(AbstractContainerScreen<?> screen, Minecraft client) {
         if (!ContainerValueWidget.isEnabledGlobal()
                 || client == null
                 || client.player == null
@@ -242,13 +241,13 @@ public final class ContainerValueScanner {
 
         int maxWidth = 0;
         for (String line : lines) {
-            maxWidth = Math.max(maxWidth, client.textRenderer.getWidth(line));
+            maxWidth = Math.max(maxWidth, client.font.width(line));
         }
 
-        int lineHeight = client.textRenderer.fontHeight;
+        int lineHeight = client.font.lineHeight;
         int contentHeight = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * LINE_GAP;
         HandledScreenAccessor accessor = (HandledScreenAccessor) screen;
-        int screenHeight = client.getWindow().getScaledHeight();
+        int screenHeight = client.getWindow().getGuiScaledHeight();
         int anchorX = labelAnchorX(accessor, maxWidth);
         int left = leftForAnchorX(anchorX, maxWidth);
         int anchorY = labelAnchorY(accessor, contentHeight, screenHeight);
@@ -329,28 +328,28 @@ public final class ContainerValueScanner {
     }
 
     private static int clampLeft(int left, int maxWidth) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        int screenWidth = client == null || client.getWindow() == null ? Integer.MAX_VALUE : client.getWindow().getScaledWidth();
+        Minecraft client = Minecraft.getInstance();
+        int screenWidth = client == null || client.getWindow() == null ? Integer.MAX_VALUE : client.getWindow().getGuiScaledWidth();
         int min = PAD_X;
         int max = Math.max(min, screenWidth - maxWidth - PAD_X);
-        return MathHelper.clamp(left, min, max);
+        return Mth.clamp(left, min, max);
     }
 
     private static int clampTop(int top, int contentHeight) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        int screenHeight = client == null || client.getWindow() == null ? Integer.MAX_VALUE : client.getWindow().getScaledHeight();
+        Minecraft client = Minecraft.getInstance();
+        int screenHeight = client == null || client.getWindow() == null ? Integer.MAX_VALUE : client.getWindow().getGuiScaledHeight();
         int min = PAD_Y;
         int max = Math.max(min, screenHeight - contentHeight - PAD_Y);
-        return MathHelper.clamp(top, min, max);
+        return Mth.clamp(top, min, max);
     }
 
-    private static void drawLines(DrawContext context, TextRenderer textRenderer, List<String> lines, int left, int top) {
+    private static void drawLines(GuiGraphicsExtractor context, Font textRenderer, List<String> lines, int left, int top) {
         int maxWidth = 0;
         for (String line : lines) {
-            maxWidth = Math.max(maxWidth, textRenderer.getWidth(line));
+            maxWidth = Math.max(maxWidth, textRenderer.width(line));
         }
 
-        int lineHeight = textRenderer.fontHeight;
+        int lineHeight = textRenderer.lineHeight;
         int height = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * LINE_GAP;
         if (ContainerValueWidget.shouldShowBackground()) {
             context.fill(
@@ -371,7 +370,7 @@ public final class ContainerValueScanner {
 
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            context.drawText(
+            context.text(
                     textRenderer,
                     line,
                     alignedLineX(textRenderer, line, left, maxWidth),
@@ -382,8 +381,8 @@ public final class ContainerValueScanner {
         }
     }
 
-    private static int alignedLineX(TextRenderer textRenderer, String line, int left, int maxWidth) {
-        int lineWidth = textRenderer.getWidth(line);
+    private static int alignedLineX(Font textRenderer, String line, int left, int maxWidth) {
+        int lineWidth = textRenderer.width(line);
         return switch (ContainerValueWidget.textAlignment()) {
             case ContainerValueWidget.TEXT_ALIGN_CENTER -> left + Math.max(0, (maxWidth - lineWidth) / 2);
             case ContainerValueWidget.TEXT_ALIGN_RIGHT -> left + Math.max(0, maxWidth - lineWidth);
@@ -412,8 +411,8 @@ public final class ContainerValueScanner {
         return (color & 0x00FFFFFF) | (alpha << 24);
     }
 
-    private static BigDecimal sellValueFromTooltip(List<Text> tooltip) {
-        for (Text line : tooltip) {
+    private static BigDecimal sellValueFromTooltip(List<Component> tooltip) {
+        for (Component line : tooltip) {
             BigDecimal value = parseSellValue(line == null ? "" : line.getString());
             if (value.signum() > 0) {
                 return value;
@@ -422,8 +421,8 @@ public final class ContainerValueScanner {
         return ZERO_VALUE;
     }
 
-    private static boolean hasTotalSellValueLine(List<Text> tooltip) {
-        for (Text line : tooltip) {
+    private static boolean hasTotalSellValueLine(List<Component> tooltip) {
+        for (Component line : tooltip) {
             String text = line == null ? "" : line.getString();
             if (text.toLowerCase(Locale.ROOT).contains("total sell value")) {
                 return true;
@@ -483,11 +482,11 @@ public final class ContainerValueScanner {
         return value.multiply(BigDecimal.valueOf(count));
     }
 
-    private static void drawBorder(DrawContext context, int x, int y, int width, int height, int color) {
-        context.drawVerticalLine(x, y, y + height, color);
-        context.drawVerticalLine(x + width, y, y + height, color);
-        context.drawHorizontalLine(x, x + width, y, color);
-        context.drawHorizontalLine(x, x + width, y + height, color);
+    private static void drawBorder(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
+        context.verticalLine(x, y, y + height, color);
+        context.verticalLine(x + width, y, y + height, color);
+        context.horizontalLine(x, x + width, y, color);
+        context.horizontalLine(x, x + width, y + height, color);
     }
 
     private record ValueTotals(

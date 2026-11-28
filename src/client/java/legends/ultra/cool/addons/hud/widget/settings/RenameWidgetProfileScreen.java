@@ -1,13 +1,13 @@
 package legends.ultra.cool.addons.hud.widget.settings;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public final class RenameWidgetProfileScreen extends Screen {
@@ -18,11 +18,11 @@ public final class RenameWidgetProfileScreen extends Screen {
     private final Screen parent;
     private final String profileId;
     private final String currentName;
-    private TextFieldWidget nameInput;
+    private EditBox nameInput;
     private String errorMessage = "";
 
     public RenameWidgetProfileScreen(Screen parent, String profileId, String currentName) {
-        super(Text.literal("Rename Profile"));
+        super(Component.literal("Rename Profile"));
         this.parent = parent;
         this.profileId = profileId;
         this.currentName = currentName == null ? "" : currentName;
@@ -33,23 +33,23 @@ public final class RenameWidgetProfileScreen extends Screen {
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = panelTop();
 
-        nameInput = new TextFieldWidget(
-                this.textRenderer,
+        nameInput = new EditBox(
+                this.font,
                 left + 20,
                 top + 42,
                 PANEL_WIDTH - 40,
                 FIELD_HEIGHT,
-                Text.literal("Profile name")
+                Component.literal("Profile name")
         );
         nameInput.setMaxLength(32);
-        nameInput.setText(currentName);
-        addDrawableChild(nameInput);
+        nameInput.setValue(currentName);
+        addRenderableWidget(nameInput);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Save"), button -> save())
-                .dimensions(left + 48, top + PANEL_HEIGHT - 30, 68, 20)
+        addRenderableWidget(Button.builder(Component.literal("Save"), button -> save())
+                .bounds(left + 48, top + PANEL_HEIGHT - 30, 68, 20)
                 .build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), button -> close())
-                .dimensions(left + 144, top + PANEL_HEIGHT - 30, 68, 20)
+        addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
+                .bounds(left + 144, top + PANEL_HEIGHT - 30, 68, 20)
                 .build());
 
         setFocused(nameInput);
@@ -58,33 +58,33 @@ public final class RenameWidgetProfileScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
             save();
             return true;
         }
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            close();
+            onClose();
             return true;
         }
         return super.keyPressed(input);
     }
 
     @Override
-    public void close() {
-        MinecraftClient client = this.client;
+    public void onClose() {
+        Minecraft client = this.minecraft;
         if (client != null) {
-            client.setScreen(parent);
+            client.gui.setScreen(parent);
         }
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         context.fillGradient(0, 0, this.width, this.height, 0xD0100E14, 0xE008080A);
 
         int left = (this.width - PANEL_WIDTH) / 2;
@@ -93,18 +93,18 @@ public final class RenameWidgetProfileScreen extends Screen {
 
         context.fillGradient(left, top, left + PANEL_WIDTH, bottom, 0xF0221C28, 0xF0100D12);
         drawBorder(context, left, top, PANEL_WIDTH, PANEL_HEIGHT, 0xFFD0D0D0);
-        context.drawCenteredTextWithShadow(textRenderer, title, this.width / 2, top + 12, 0xFFFFFFFF);
-        context.drawTextWithShadow(textRenderer, Text.literal("Name"), left + 20, top + 30, 0xFFC8C8C8);
+        context.centeredText(font, title, this.width / 2, top + 12, 0xFFFFFFFF);
+        context.text(font, Component.literal("Name"), left + 20, top + 30, 0xFFC8C8C8);
 
         if (!errorMessage.isBlank()) {
-            context.drawCenteredTextWithShadow(textRenderer, Text.literal(errorMessage), this.width / 2, bottom - 45, 0xFFFF6666);
+            context.centeredText(font, Component.literal(errorMessage), this.width / 2, bottom - 45, 0xFFFF6666);
         }
 
-        super.render(context, mouseX, mouseY, deltaTicks);
+        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
     }
 
     private void save() {
-        String nextName = nameInput == null ? "" : nameInput.getText().trim();
+        String nextName = nameInput == null ? "" : nameInput.getValue().trim();
         if (nextName.isBlank()) {
             errorMessage = "Name is required.";
             return;
@@ -115,17 +115,17 @@ public final class RenameWidgetProfileScreen extends Screen {
             return;
         }
 
-        close();
+        onClose();
     }
 
     private int panelTop() {
         return Math.max(8, (this.height - PANEL_HEIGHT) / 2);
     }
 
-    private static void drawBorder(DrawContext context, int x, int y, int width, int height, int color) {
-        context.drawVerticalLine(x, y, y + height, color);
-        context.drawVerticalLine(x + width, y, y + height, color);
-        context.drawHorizontalLine(x, x + width, y, color);
-        context.drawHorizontalLine(x, x + width, y + height, color);
+    private static void drawBorder(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
+        context.verticalLine(x, y, y + height, color);
+        context.verticalLine(x + width, y, y + height, color);
+        context.horizontalLine(x, x + width, y, color);
+        context.horizontalLine(x, x + width, y + height, color);
     }
 }

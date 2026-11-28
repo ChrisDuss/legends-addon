@@ -5,12 +5,11 @@ import legends.ultra.cool.addons.hud.BarDraggable;
 import legends.ultra.cool.addons.hud.HudWidget;
 import legends.ultra.cool.addons.mixin.client.InGameHudAccessor;
 import legends.ultra.cool.addons.util.AddonServerGate;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -42,11 +41,11 @@ public class Mana extends HudWidget implements BarDraggable {
         return AddonServerGate.shouldRunOnCurrentServer() && INSTANCE != null && INSTANCE.isEnabled();
     }
 
-    public static boolean shouldHideOverlay(Text overlay) {
+    public static boolean shouldHideOverlay(Component overlay) {
         return isEnabledGlobal() && overlay != null && findManaMatch(overlay.getString()) != null;
     }
 
-    public static Text stripManaOverlay(Text overlay) {
+    public static Component stripManaOverlay(Component overlay) {
         if (!isEnabledGlobal() || overlay == null) {
             return overlay;
         }
@@ -56,13 +55,13 @@ public class Mana extends HudWidget implements BarDraggable {
             return overlay;
         }
 
-        Text stripped = removeMatchedRange(overlay, match.start(), match.end());
-        return stripped.getString().isBlank() ? Text.empty() : stripped;
+        Component stripped = removeMatchedRange(overlay, match.start(), match.end());
+        return stripped.getString().isBlank() ? Component.empty() : stripped;
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
@@ -80,8 +79,8 @@ public class Mana extends HudWidget implements BarDraggable {
         barToggle = WidgetConfigManager.getBool(w, "barToggle", false);
 
         String text = getMana();
-        int width = client.textRenderer.getWidth(text) + 1;
-        int height = client.textRenderer.fontHeight;
+        int width = client.font.width(text) + 1;
+        int height = client.font.lineHeight;
         double textX = textAlignment.leftX(x, width);
 
         cachedTextWidth = width;
@@ -95,19 +94,19 @@ public class Mana extends HudWidget implements BarDraggable {
 
         if (bgToggle)   context.fill((int) (textX - 3), (int) (y - 3), (int) (textX + width + 2), (int) (y + height + 2), bgColor);
         if (brdToggle)  drawBorder(context, (int) (textX - 3), (int) (y - 3), width + 5, height + 5, brdColor);
-        if (textToggle) context.drawText(client.textRenderer, text, (int) textX + 1, (int) y + 1, textColor, !bgToggle);
+        if (textToggle) context.text(client.font, text, (int) textX + 1, (int) y + 1, textColor, !bgToggle);
 
         syncBarPosition();
     }
 
     private String getMana() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.inGameHud == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gui == null) {
             return mana = "0";
         }
 
-        InGameHudAccessor hud = (InGameHudAccessor) client.inGameHud;
-        Text overlay = hud.legends$getOverlayMessage();
+        InGameHudAccessor hud = (InGameHudAccessor) client.gui.hud;
+        Component overlay = hud.legends$getOverlayMessage();
         if (overlay == null) {
             return mana = "0";
         }
@@ -229,8 +228,8 @@ public class Mana extends HudWidget implements BarDraggable {
         return new ManaMatch(matcher.start(), matcher.end(), current, max);
     }
 
-    private static Text removeMatchedRange(Text overlay, int start, int end) {
-        MutableText stripped = Text.empty();
+    private static Component removeMatchedRange(Component overlay, int start, int end) {
+        MutableComponent stripped = Component.empty();
         int[] cursor = {0};
 
         overlay.visit((style, text) -> {
@@ -257,9 +256,9 @@ public class Mana extends HudWidget implements BarDraggable {
         return stripped;
     }
 
-    private static void appendSegment(MutableText target, String text, Style style) {
+    private static void appendSegment(MutableComponent target, String text, Style style) {
         if (!text.isEmpty()) {
-            target.append(Text.literal(text).setStyle(style));
+            target.append(Component.literal(text).setStyle(style));
         }
     }
 
@@ -272,12 +271,12 @@ public class Mana extends HudWidget implements BarDraggable {
             return cachedTextWidth;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return 0;
         }
 
-        return client.textRenderer.getWidth(mana);
+        return client.font.width(mana);
     }
 
     @Override
@@ -286,8 +285,8 @@ public class Mana extends HudWidget implements BarDraggable {
             return cachedTextHeight;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        return client == null ? 0 : client.textRenderer.fontHeight;
+        Minecraft client = Minecraft.getInstance();
+        return client == null ? 0 : client.font.lineHeight;
     }
 
     @Override

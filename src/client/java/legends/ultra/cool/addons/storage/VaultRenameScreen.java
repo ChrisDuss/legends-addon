@@ -1,12 +1,12 @@
 package legends.ultra.cool.addons.storage;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public final class VaultRenameScreen extends Screen {
@@ -15,10 +15,10 @@ public final class VaultRenameScreen extends Screen {
 
     private final Screen parent;
     private final int vaultNumber;
-    private TextFieldWidget nameField;
+    private EditBox nameField;
 
     public VaultRenameScreen(Screen parent, int vaultNumber) {
-        super(Text.literal("Rename Vault"));
+        super(Component.literal("Rename Vault"));
         this.parent = parent;
         this.vaultNumber = vaultNumber;
     }
@@ -28,48 +28,48 @@ public final class VaultRenameScreen extends Screen {
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
 
-        this.nameField = new TextFieldWidget(this.textRenderer, left + 20, top + 44, PANEL_WIDTH - 40, 20, Text.literal("Vault Name"));
+        this.nameField = new EditBox(this.font, left + 20, top + 44, PANEL_WIDTH - 40, 20, Component.literal("Vault Name"));
         this.nameField.setMaxLength(30);
-        this.nameField.setPlaceholder(Text.literal("Enter a vault name"));
-        this.nameField.setText(VaultStorageManager.getCustomName(this.vaultNumber));
-        this.addDrawableChild(this.nameField);
+        this.nameField.setHint(Component.literal("Enter a vault name"));
+        this.nameField.setValue(VaultStorageManager.getCustomName(this.vaultNumber));
+        this.addRenderableWidget(this.nameField);
         this.setFocused(this.nameField);
         this.setInitialFocus(this.nameField);
         this.nameField.setFocused(true);
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Save"), button -> saveAndClose())
-                .dimensions(left + 20, top + 84, 70, 20)
+        this.addRenderableWidget(Button.builder(Component.literal("Save"), button -> saveAndClose())
+                .bounds(left + 20, top + 84, 70, 20)
                 .build());
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Clear"), button -> {
-                    this.nameField.setText("");
+        this.addRenderableWidget(Button.builder(Component.literal("Clear"), button -> {
+                    this.nameField.setValue("");
                     saveAndClose();
                 })
-                .dimensions(left + 105, top + 84, 70, 20)
+                .bounds(left + 105, top + 84, 70, 20)
                 .build());
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), button -> close())
-                .dimensions(left + 190, top + 84, 70, 20)
+        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
+                .bounds(left + 190, top + 84, 70, 20)
                 .build());
     }
 
     @Override
-    public void close() {
-        MinecraftClient client = this.client;
+    public void onClose() {
+        Minecraft client = this.minecraft;
         if (client != null) {
-            client.setScreen(this.parent);
+            client.gui.setScreen(this.parent);
         }
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
             saveAndClose();
             return true;
         }
 
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            close();
+            onClose();
             return true;
         }
 
@@ -77,12 +77,12 @@ public final class VaultRenameScreen extends Screen {
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         context.fillGradient(0, 0, this.width, this.height, 0xD0100E14, 0xE008080A);
 
         int left = (this.width - PANEL_WIDTH) / 2;
@@ -96,18 +96,18 @@ public final class VaultRenameScreen extends Screen {
         context.fill(right - 1, top + 1, right, bottom, 0xFF59211B);
         context.fill(left + 1, bottom - 1, right, bottom, 0xFF59211B);
 
-        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("Rename Vault #" + this.vaultNumber), this.width / 2, top + 14, 0xFFFFFF);
-        context.drawTextWithShadow(this.textRenderer, Text.literal("This is local to your client."), left + 20, top + 30, 0xB8B8B8);
+        context.centeredText(this.font, Component.literal("Rename Vault #" + this.vaultNumber), this.width / 2, top + 14, 0xFFFFFF);
+        context.text(this.font, Component.literal("This is local to your client."), left + 20, top + 30, 0xB8B8B8);
 
-        String previewName = this.nameField == null ? "" : this.nameField.getText();
+        String previewName = this.nameField == null ? "" : this.nameField.getValue();
         String preview = previewName.isBlank() ? VaultStorageManager.getDefaultName(this.vaultNumber) : previewName.trim();
-        context.drawTextWithShadow(this.textRenderer, Text.literal("Preview: " + preview), left + 20, top + 110, 0xE86A5C);
+        context.text(this.font, Component.literal("Preview: " + preview), left + 20, top + 110, 0xE86A5C);
 
-        super.render(context, mouseX, mouseY, deltaTicks);
+        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
     }
 
     private void saveAndClose() {
-        VaultStorageManager.setCustomName(this.vaultNumber, this.nameField == null ? "" : this.nameField.getText());
-        close();
+        VaultStorageManager.setCustomName(this.vaultNumber, this.nameField == null ? "" : this.nameField.getValue());
+        onClose();
     }
 }

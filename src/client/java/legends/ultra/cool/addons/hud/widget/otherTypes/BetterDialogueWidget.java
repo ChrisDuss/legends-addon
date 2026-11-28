@@ -5,21 +5,23 @@ import legends.ultra.cool.addons.dialogue.DialogueQueue;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudWidget;
 import legends.ultra.cool.addons.util.AddonServerGate;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerLikeEntity;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.render.entity.state.LivingEntityRenderState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import legends.ultra.cool.addons.mixin.client.MannequinDescriptionInvoker;
+import net.minecraft.client.entity.ClientAvatarEntity;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -55,7 +57,7 @@ public class BetterDialogueWidget extends HudWidget {
     private static boolean spaceActionDown;
 
     private static String activeSpeakerName;
-    private static Text activeMessage;
+    private static Component activeMessage;
     private static int activeTargetEntityId = -1;
     private static int activeUntilTick = Integer.MIN_VALUE;
     private static int lastResolveTick = Integer.MIN_VALUE;
@@ -122,7 +124,7 @@ public class BetterDialogueWidget extends HudWidget {
     public static boolean handleDialogueAction() {
         return hasActiveDialogue()
                 && INSTANCE != null
-                && INSTANCE.manager.skipOrAdvance(MinecraftClient.getInstance());
+                && INSTANCE.manager.skipOrAdvance(Minecraft.getInstance());
     }
 
     public static boolean handleSpaceDialogueAction(boolean pressed) {
@@ -143,7 +145,7 @@ public class BetterDialogueWidget extends HudWidget {
         return handleDialogueAction();
     }
 
-    public static void tickAutoPan(MinecraftClient client) {
+    public static void tickAutoPan(Minecraft client) {
         if (!shouldAutoPan() || !hasActiveDialogue() || client == null || client.player == null) {
             return;
         }
@@ -153,8 +155,8 @@ public class BetterDialogueWidget extends HudWidget {
             return;
         }
 
-        Vec3d origin = client.player.getEyePos();
-        Vec3d destination = target.getEyePos();
+        Vec3 origin = client.player.getEyePosition();
+        Vec3 destination = target.getEyePosition();
         double dx = destination.x - origin.x;
         double dy = destination.y - origin.y;
         double dz = destination.z - origin.z;
@@ -163,23 +165,23 @@ public class BetterDialogueWidget extends HudWidget {
             return;
         }
 
-        float targetYaw = (float) (MathHelper.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
-        float targetPitch = (float) (-(MathHelper.atan2(dy, horizontalDistance) * (180.0D / Math.PI)));
-        float yaw = MathHelper.lerpAngleDegrees(AUTO_PAN_SPEED, client.player.getYaw(), targetYaw);
-        float pitch = MathHelper.lerp(AUTO_PAN_SPEED, client.player.getPitch(), MathHelper.clamp(targetPitch, -90.0F, 90.0F));
+        float targetYaw = (float) (Mth.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
+        float targetPitch = (float) (-(Mth.atan2(dy, horizontalDistance) * (180.0D / Math.PI)));
+        float yaw = Mth.rotLerp(AUTO_PAN_SPEED, client.player.getYRot(), targetYaw);
+        float pitch = Mth.lerp(AUTO_PAN_SPEED, client.player.getXRot(), Mth.clamp(targetPitch, -90.0F, 90.0F));
 
-        client.player.setYaw(yaw);
-        client.player.setPitch(pitch);
-        client.player.setHeadYaw(yaw);
+        client.player.setYRot(yaw);
+        client.player.setXRot(pitch);
+        client.player.setYHeadRot(yaw);
     }
 
-    public static boolean isNpcMessage(Text message) {
+    public static boolean isNpcMessage(Component message) {
         if (message == null) return false;
         String raw = message.getString();
         return raw != null && (raw.contains(PREFIX_NPC) || raw.contains(PREFIX_PLAYER));
     }
 
-    public static boolean captureNpcMessage(Text message) {
+    public static boolean captureNpcMessage(Component message) {
         if (message == null) {
             clearActiveDialogue();
             return false;
@@ -190,9 +192,9 @@ public class BetterDialogueWidget extends HudWidget {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         String speakerName = match.speakerName().trim();
-        Text messageText = extractStyledSubstring(message, match.messageStart(), match.messageEnd());
+        Component messageText = extractStyledSubstring(message, match.messageStart(), match.messageEnd());
         int targetEntityId = resolveClosestNpcEntityId(client, speakerName);
         if (client != null
                 && client.player != null
@@ -205,8 +207,8 @@ public class BetterDialogueWidget extends HudWidget {
         }
 
         LivingEntity target = null;
-        if (client != null && client.world != null && targetEntityId >= 0) {
-            Entity entity = client.world.getEntityById(targetEntityId);
+        if (client != null && client.level != null && targetEntityId >= 0) {
+            Entity entity = client.level.getEntity(targetEntityId);
             if (entity instanceof LivingEntity living) {
                 target = living;
             }
@@ -221,7 +223,7 @@ public class BetterDialogueWidget extends HudWidget {
     }
 
     public static boolean hasActiveDialogue() {
-        return hasActiveDialogue(MinecraftClient.getInstance());
+        return hasActiveDialogue(Minecraft.getInstance());
     }
 
     public static String getActiveSpeakerName() {
@@ -233,7 +235,7 @@ public class BetterDialogueWidget extends HudWidget {
         return dialogue == null || dialogue.getSpeakerName() == null ? "" : dialogue.getSpeakerName();
     }
 
-    public static Text getActiveMessage() {
+    public static Component getActiveMessage() {
         if (!hasActiveDialogue()) {
             return null;
         }
@@ -243,7 +245,7 @@ public class BetterDialogueWidget extends HudWidget {
     }
 
     public static int getActiveTargetEntityId() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (!hasActiveDialogue(client)) {
             return -1;
         }
@@ -257,13 +259,13 @@ public class BetterDialogueWidget extends HudWidget {
     }
 
     public static Entity getActiveTargetEntity() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         int entityId = getActiveTargetEntityId();
-        if (client == null || client.world == null || entityId < 0) {
+        if (client == null || client.level == null || entityId < 0) {
             return null;
         }
 
-        return client.world.getEntityById(entityId);
+        return client.level.getEntity(entityId);
     }
 
 
@@ -284,18 +286,18 @@ public class BetterDialogueWidget extends HudWidget {
     private static final float PREVIEW_TARGET_PIXELS = 25f;
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private void drawFixedHeadEntity(DrawContext context, LivingEntity entity, int x1, int y1, int x2, int y2, int size) {
-        EntityRenderer renderer = MinecraftClient.getInstance().getEntityRenderDispatcher().getRenderer(entity);
-        EntityRenderState state = renderer.getAndUpdateRenderState(entity, 1f);
-        state.light = 15728880;
+    private void drawFixedHeadEntity(GuiGraphicsExtractor context, LivingEntity entity, int x1, int y1, int x2, int y2, int size) {
+        EntityRenderer renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+        EntityRenderState state = renderer.createRenderState(entity, 1f);
+        state.lightCoords = 15728880;
         state.shadowPieces.clear();
         state.outlineColor = 0;
 
         if (state instanceof LivingEntityRenderState livingState) {
-            livingState.bodyYaw = PREVIEW_BODY_YAW;
-            livingState.relativeHeadYaw = 0f;
-            livingState.pitch = 0f;
-            livingState.baseScale = 1f;
+            livingState.bodyRot = PREVIEW_BODY_YAW;
+            livingState.yRot = 0f;
+            livingState.xRot = 0f;
+            livingState.scale = 1f;
         }
 
         float slantRadians = PREVIEW_RENDER_X_SLANT * ((float) Math.PI / 180f);
@@ -304,25 +306,25 @@ public class BetterDialogueWidget extends HudWidget {
                 .rotateX(slantRadians);
         Quaternionf overrideRotation = new Quaternionf()
                 .rotateX(slantRadians);
-        Vector3f translation = new Vector3f(0f, (state.height / 1.3f), 0f);
+        Vector3f translation = new Vector3f(0f, (state.boundingBoxHeight / 1.3f), 0f);
 
-        context.addEntity(state, size, translation, rotation, overrideRotation, x1, y1, x2, y2);
+        context.entity(state, size, translation, rotation, overrideRotation, x1, y1, x2, y2);
     }
 
     private int previewScale(LivingEntity entity) {
-        float largest = Math.max(entity.getWidth(), entity.getHeight());
+        float largest = Math.max(entity.getBbWidth(), entity.getBbHeight());
         return Math.max(125, Math.min(125, Math.round(PREVIEW_TARGET_PIXELS / Math.max(1f, largest))));
     }
 
     private final BetterDialogueManager manager = new BetterDialogueManager();
 
     @Override
-    public void render(DrawContext context) {
+    public void render(GuiGraphicsExtractor context) {
         if (!hasActiveDialogue()) {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         DialogueQueue dial = manager.getActiveDialogue();
         if (dial == null || dial.getMessage() == null) {
             return;
@@ -330,17 +332,17 @@ public class BetterDialogueWidget extends HudWidget {
 
         Entity resolvedTarget = getActiveTargetEntity();
         LivingEntity target = resolvedTarget instanceof LivingEntity living ? living : dial.getTarget();
-        Text text = dial.getMessage();
+        Component text = dial.getMessage();
 
         int padding = 15;
-        int screenWidth = context.getScaledWindowWidth();
-        int screenHeight = context.getScaledWindowHeight();
+        int screenWidth = context.guiWidth();
+        int screenHeight = context.guiHeight();
         int centerX = screenWidth / 2;
         int width = (int) (0.6 * screenWidth);
         int height = (int) (0.25 * screenHeight);
 
-        Text skipText = Text.literal("Skip >");
-        Text nextText = Text.literal("Next >");
+        Component skipText = Component.literal("Skip >");
+        Component nextText = Component.literal("Next >");
 
         int entityWidth = target == null ? 0 : (int) (width * 0.2);
 
@@ -360,11 +362,11 @@ public class BetterDialogueWidget extends HudWidget {
         if (target != null) {
             drawFixedHeadEntity(context, target, x, y, x + entityWidth, y + height, previewScale(target));
         }
-        context.drawText(
-                client.textRenderer,
+        context.text(
+                client.font,
                 manager.dialogueDone() ? nextText : skipText,
-                x + width - client.textRenderer.getWidth(manager.dialogueDone() ? nextText : skipText),
-                y + height - client.textRenderer.fontHeight,
+                x + width - client.font.width(manager.dialogueDone() ? nextText : skipText),
+                y + height - client.font.lineHeight,
                 configuredTextColor,
                 false);
 
@@ -452,7 +454,7 @@ public class BetterDialogueWidget extends HudWidget {
         );
     }
 
-    private static boolean hasActiveDialogue(MinecraftClient client) {
+    private static boolean hasActiveDialogue(Minecraft client) {
         if (!isEnabledGlobal() || INSTANCE == null || !INSTANCE.manager.hasDialogue()) {
             return false;
         }
@@ -462,7 +464,7 @@ public class BetterDialogueWidget extends HudWidget {
         return true;
     }
 
-    private static void ensureResolvedTarget(MinecraftClient client) {
+    private static void ensureResolvedTarget(Minecraft client) {
         DialogueQueue dialogue = INSTANCE.manager.getActiveDialogue();
         if (dialogue == null) {
             activeSpeakerName = null;
@@ -488,12 +490,12 @@ public class BetterDialogueWidget extends HudWidget {
 
         lastResolveTick = now;
 
-        if (client == null || client.world == null) {
+        if (client == null || client.level == null) {
             activeTargetEntityId = -1;
             return;
         }
 
-        Entity current = activeTargetEntityId >= 0 ? client.world.getEntityById(activeTargetEntityId) : null;
+        Entity current = activeTargetEntityId >= 0 ? client.level.getEntity(activeTargetEntityId) : null;
         if (current != null && matchesSpeaker(current, activeSpeakerName)) {
             if (!isPlayerTargetEntity(current)) {
                 Entity playerTarget = findClosestPlayerTargetEntity(client, current);
@@ -507,8 +509,8 @@ public class BetterDialogueWidget extends HudWidget {
         activeTargetEntityId = resolveClosestNpcEntityId(client, activeSpeakerName);
     }
 
-    private static int resolveClosestNpcEntityId(MinecraftClient client, String speakerName) {
-        if (client == null || client.world == null || client.player == null || speakerName == null || speakerName.isBlank()) {
+    private static int resolveClosestNpcEntityId(Minecraft client, String speakerName) {
+        if (client == null || client.level == null || client.player == null || speakerName == null || speakerName.isBlank()) {
             return -1;
         }
 
@@ -516,12 +518,12 @@ public class BetterDialogueWidget extends HudWidget {
         double bestDistance = Double.MAX_VALUE;
         Entity bestEntity = null;
 
-        for (Entity entity : client.world.getEntities()) {
+        for (Entity entity : client.level.entitiesForRendering()) {
             if (!isEligibleNpcEntity(client, entity)) continue;
             int score = getSpeakerMatchScore(entity, speakerName);
             if (score < 0) continue;
 
-            double distance = entity.squaredDistanceTo(client.player);
+            double distance = entity.distanceToSqr(client.player);
             if (score > bestScore || (score == bestScore && distance < bestDistance)) {
                 bestScore = score;
                 bestDistance = distance;
@@ -541,23 +543,23 @@ public class BetterDialogueWidget extends HudWidget {
         return playerTarget == null ? bestEntity.getId() : playerTarget.getId();
     }
 
-    private static boolean isEligibleNpcEntity(MinecraftClient client, Entity entity) {
+    private static boolean isEligibleNpcEntity(Minecraft client, Entity entity) {
         if (entity == null || entity == client.player) {
             return false;
         }
 
-        return entity instanceof ClientPlayerLikeEntity || entity instanceof ArmorStandEntity;
+        return entity instanceof ClientAvatarEntity || entity instanceof ArmorStand;
     }
 
-    private static Entity findClosestPlayerTargetEntity(MinecraftClient client, Entity origin) {
-        if (client == null || client.world == null || origin == null) {
+    private static Entity findClosestPlayerTargetEntity(Minecraft client, Entity origin) {
+        if (client == null || client.level == null || origin == null) {
             return null;
         }
 
         Entity closest = null;
         double closestDistance = PLAYER_FALLBACK_RADIUS_SQUARED;
 
-        for (Entity candidate : client.world.getEntities()) {
+        for (Entity candidate : client.level.entitiesForRendering()) {
             if (candidate == null || candidate == origin || candidate == client.player) {
                 continue;
             }
@@ -566,7 +568,7 @@ public class BetterDialogueWidget extends HudWidget {
                 continue;
             }
 
-            double distance = candidate.squaredDistanceTo(origin);
+            double distance = candidate.distanceToSqr(origin);
             if (distance <= closestDistance) {
                 closestDistance = distance;
                 closest = candidate;
@@ -577,7 +579,7 @@ public class BetterDialogueWidget extends HudWidget {
     }
 
     private static boolean isPlayerTargetEntity(Entity entity) {
-        return entity instanceof PlayerEntity || entity instanceof ClientPlayerLikeEntity;
+        return entity instanceof Player || entity instanceof ClientAvatarEntity;
     }
 
     private static boolean matchesSpeaker(Entity entity, String speakerName) {
@@ -611,12 +613,12 @@ public class BetterDialogueWidget extends HudWidget {
         addCandidateName(candidates, entity.getDisplayName().getString());
         addCandidateName(candidates, entity.getName().getString());
 
-        Text customName = entity.getCustomName();
+        Component customName = entity.getCustomName();
         if (customName != null) {
             addCandidateName(candidates, customName.getString());
         }
 
-        if (entity instanceof PlayerEntity player) {
+        if (entity instanceof Player player) {
             addCandidateName(candidates, player.getGameProfile().name());
         }
 
@@ -740,8 +742,8 @@ public class BetterDialogueWidget extends HudWidget {
     }
 
     private static String getMannequinName(Entity entity) {
-        if (entity instanceof ClientPlayerLikeEntity playerLike) {
-            Text mannequinName = playerLike.getMannequinName();
+        if (entity instanceof Mannequin) {
+            Component mannequinName = ((MannequinDescriptionInvoker) entity).legends$getDescription();
             if (mannequinName != null) {
                 return mannequinName.getString();
             }
@@ -780,20 +782,20 @@ public class BetterDialogueWidget extends HudWidget {
         return new DialogueMatch(speakerName, messageStart, messageEnd);
     }
 
-    private static int getCurrentTick(MinecraftClient client) {
-        if (client == null || client.inGameHud == null) {
+    private static int getCurrentTick(Minecraft client) {
+        if (client == null || client.gui == null) {
             return 0;
         }
 
-        return client.inGameHud.getTicks();
+        return client.gui.hud.getGuiTicks();
     }
 
-    private static Text extractStyledSubstring(Text source, int start, int end) {
+    private static Component extractStyledSubstring(Component source, int start, int end) {
         if (source == null || start >= end) {
             return null;
         }
 
-        MutableText result = Text.empty();
+        MutableComponent result = Component.empty();
         int[] index = {0};
 
         source.visit((style, segment) -> {
@@ -804,7 +806,7 @@ public class BetterDialogueWidget extends HudWidget {
 
             if (copyStart < copyEnd) {
                 String piece = segment.substring(copyStart - segmentStart, copyEnd - segmentStart);
-                result.append(Text.literal(piece).setStyle(style));
+                result.append(Component.literal(piece).setStyle(style));
             }
 
             index[0] = segmentEnd;

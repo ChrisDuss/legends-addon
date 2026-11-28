@@ -1,20 +1,19 @@
 package legends.ultra.cool.addons.storage;
 
 import legends.ultra.cool.addons.hud.widget.otherTypes.VaultBrowserWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.tooltip.HoveredTooltipPositioner;
-import net.minecraft.client.gui.tooltip.TooltipComponent;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -36,101 +35,101 @@ public final class VaultBrowserScreen extends Screen {
     private static final int SEARCH_FIELD_BOTTOM_MARGIN = 4;
     private static final int SLOT_RENDER_SIZE = 16;
     private static final int LOCKED_DETAILS_HEIGHT = 28;
-    private static final Text FOOTER_HINT = Text.literal("Left-click opens or unlocks | Right-click renames");
+    private static final Component FOOTER_HINT = Component.literal("Left-click opens or unlocks | Right-click renames");
     private static final int MAX_COLUMNS = 4;
     private static final int MIN_PANEL_WIDTH = (SLOT_SIZE * 9) + (PANEL_PADDING * 2);
 
     private int scroll;
     private int maxScroll;
-    private ButtonWidget profileLabelButton;
-    private TextFieldWidget searchField;
+    private Button profileLabelButton;
+    private EditBox searchField;
     private String searchQuery = "";
-    private final HandledScreen<?> storageMenuScreen;
+    private final AbstractContainerScreen<?> storageMenuScreen;
 
-    public VaultBrowserScreen(HandledScreen<?> storageMenuScreen) {
-        super(Text.literal("Vault Browser"));
+    public VaultBrowserScreen(AbstractContainerScreen<?> storageMenuScreen) {
+        super(Component.literal("Vault Browser"));
         this.storageMenuScreen = storageMenuScreen;
     }
 
     @Override
     protected void init() {
         int selectorCenterX = this.width / 2;
-        this.profileLabelButton = ButtonWidget.builder(Text.literal(VaultStorageManager.getSelectedProfileLabel()), button -> {
+        this.profileLabelButton = Button.builder(Component.literal(VaultStorageManager.getSelectedProfileLabel()), button -> {
                 })
-                .dimensions(selectorCenterX - 60, 10, 120, 20)
+                .bounds(selectorCenterX - 60, 10, 120, 20)
                 .build();
         this.profileLabelButton.active = false;
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Storage Menu"), button -> close())
-                .dimensions(this.width - 116, 10, 96, 20)
+        addRenderableWidget(Button.builder(Component.literal("Storage Menu"), button -> onClose())
+                .bounds(this.width - 116, 10, 96, 20)
                 .build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Reload Range"), button -> VaultStorageManager.reloadCurrentRange(this.client))
-                .dimensions(20, 10, 96, 20)
+        addRenderableWidget(Button.builder(Component.literal("Reload Range"), button -> VaultStorageManager.reloadCurrentRange(this.minecraft))
+                .bounds(20, 10, 96, 20)
                 .build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Clear Range"), button -> {
+        addRenderableWidget(Button.builder(Component.literal("Clear Range"), button -> {
                     VaultStorageManager.clearSnapshots();
                     refreshScrollBounds();
                 })
-                .dimensions(122, 10, 90, 20)
+                .bounds(122, 10, 90, 20)
                 .build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("<"), button -> {
+        addRenderableWidget(Button.builder(Component.literal("<"), button -> {
                     if (VaultStorageManager.selectPreviousProfile()) {
                         this.scroll = 0;
                         updateProfileLabel();
                         refreshScrollBounds();
                     }
                 })
-                .dimensions(selectorCenterX - 88, 10, 20, 20)
+                .bounds(selectorCenterX - 88, 10, 20, 20)
                 .build());
 
-        addDrawableChild(this.profileLabelButton);
+        addRenderableWidget(this.profileLabelButton);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal(">"), button -> {
+        addRenderableWidget(Button.builder(Component.literal(">"), button -> {
                     if (VaultStorageManager.selectNextProfile()) {
                         this.scroll = 0;
                         updateProfileLabel();
                         refreshScrollBounds();
                     }
                 })
-                .dimensions(selectorCenterX + 68, 10, 20, 20)
+                .bounds(selectorCenterX + 68, 10, 20, 20)
                 .build());
 
         int searchWidth = getSearchFieldWidth();
-        this.searchField = new TextFieldWidget(
-                this.textRenderer,
+        this.searchField = new EditBox(
+                this.font,
                 (this.width - searchWidth) / 2,
                 getSearchFieldY(),
                 searchWidth,
                 SEARCH_FIELD_HEIGHT,
-                Text.literal("Search")
+                Component.literal("Search")
         );
         this.searchField.setMaxLength(80);
-        this.searchField.setPlaceholder(Text.literal("Search items"));
-        this.searchField.setText(this.searchQuery);
-        this.searchField.setChangedListener(value -> {
+        this.searchField.setHint(Component.literal("Search items"));
+        this.searchField.setValue(this.searchQuery);
+        this.searchField.setResponder(value -> {
             this.searchQuery = value == null ? "" : value;
             refreshScrollBounds();
         });
-        addDrawableChild(this.searchField);
+        addRenderableWidget(this.searchField);
 
         refreshScrollBounds();
     }
 
     @Override
-    public void close() {
+    public void onClose() {
         VaultStorageManager.closeBrowserOverlay(this.storageMenuScreen);
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (input.key() == GLFW.GLFW_KEY_F && (input.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
             focusSearchField();
             return true;
@@ -138,8 +137,8 @@ public final class VaultBrowserScreen extends Screen {
 
         if (isSearchFocused()) {
             if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-                if (!this.searchField.getText().isBlank()) {
-                    this.searchField.setText("");
+                if (!this.searchField.getValue().isBlank()) {
+                    this.searchField.setValue("");
                     return true;
                 }
 
@@ -168,12 +167,12 @@ public final class VaultBrowserScreen extends Screen {
             return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
 
-        this.scroll = MathHelper.clamp(this.scroll - (int) Math.round(verticalAmount * getScrollStep()), 0, this.maxScroll);
+        this.scroll = Mth.clamp(this.scroll - (int) Math.round(verticalAmount * getScrollStep()), 0, this.maxScroll);
         return true;
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick) {
         if (super.mouseClicked(click, doubleClick)) {
             return true;
         }
@@ -184,9 +183,9 @@ public final class VaultBrowserScreen extends Screen {
         }
 
         if (click.button() == 1 && !clickedPanel.entry().locked()) {
-            if (this.client != null) {
+            if (this.minecraft != null) {
                 VaultStorageManager.requestBrowserOverlay();
-                this.client.setScreen(new VaultRenameScreen(this.storageMenuScreen, clickedPanel.entry().vaultNumber()));
+                this.minecraft.gui.setScreen(new VaultRenameScreen(this.storageMenuScreen, clickedPanel.entry().vaultNumber()));
                 return true;
             }
             return false;
@@ -196,21 +195,21 @@ public final class VaultBrowserScreen extends Screen {
             return false;
         }
 
-        if (clickedPanel.entry().locked()) return VaultStorageManager.clickStorageMenuVault(this.client, this.storageMenuScreen, clickedPanel.entry().vaultNumber());
-        else return VaultStorageManager.openVault(client, clickedPanel.entry().vaultNumber());
+        if (clickedPanel.entry().locked()) return VaultStorageManager.clickStorageMenuVault(this.minecraft, this.storageMenuScreen, clickedPanel.entry().vaultNumber());
+        else return VaultStorageManager.openVault(minecraft, clickedPanel.entry().vaultNumber());
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         refreshScrollBounds();
         context.fillGradient(0, 0, this.width, this.height, 0xF0181018, 0xF0080808);
-        context.drawTextWithShadow(this.textRenderer, this.title, 20, 24, 0xFFFFFF);
+        context.text(this.font, this.title, 20, 24, 0xFFFFFF);
 
         List<VaultStorageManager.VaultBrowserEntry> entries = VaultStorageManager.getBrowserEntries();
         if (entries.isEmpty()) {
-            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("No vaults cached in range " + VaultStorageManager.getRangeLabel() + "."), this.width / 2, this.height / 2 - 10, 0xFFFFFF);
-            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("Open /ec to discover locked vaults, or run Load All."), this.width / 2, this.height / 2 + 6, 0xB8B8B8);
-            super.render(context, mouseX, mouseY, deltaTicks);
+            context.centeredText(this.font, Component.literal("No vaults cached in range " + VaultStorageManager.getRangeLabel() + "."), this.width / 2, this.height / 2 - 10, 0xFFFFFF);
+            context.centeredText(this.font, Component.literal("Open /ec to discover locked vaults, or run Load All."), this.width / 2, this.height / 2 + 6, 0xB8B8B8);
+            super.extractRenderState(context, mouseX, mouseY, deltaTicks);
             return;
         }
 
@@ -222,7 +221,7 @@ public final class VaultBrowserScreen extends Screen {
         VaultPanel hoveredPanel = findVaultPanelAt(mouseX, mouseY);
 
         ItemStack hoveredStack = ItemStack.EMPTY;
-        List<Text> hoveredTooltip = List.of();
+        List<Component> hoveredTooltip = List.of();
 
         int x = startX;
         int y = baseY;
@@ -266,47 +265,47 @@ public final class VaultBrowserScreen extends Screen {
                 ? "Matches: " + countMatchingItemSlots(entries) + " | Loaded: " + loadedCount + " | Locked: " + lockedCount
                 : "Loaded: " + loadedCount + " | Locked: " + lockedCount;
         loadedLabel = fitTitle(loadedLabel, Math.max(1, this.width - 40));
-        context.drawTextWithShadow(this.textRenderer, Text.literal(loadedLabel), this.width - this.textRenderer.getWidth(loadedLabel) - 20, this.height - SCREEN_FOOTER_HEIGHT + 10, 0xB8E0B8);
+        context.text(this.font, Component.literal(loadedLabel), this.width - this.font.width(loadedLabel) - 20, this.height - SCREEN_FOOTER_HEIGHT + 10, 0xB8E0B8);
 
-        super.render(context, mouseX, mouseY, deltaTicks);
+        super.extractRenderState(context, mouseX, mouseY, deltaTicks);
 
         if (!hoveredStack.isEmpty() && !hoveredTooltip.isEmpty()) {
             drawItemTooltipImmediately(context, hoveredStack, mouseX, mouseY);
         }
 
-        if (VaultStorageManager.shouldShowBrowserHint()) context.drawTextWithShadow(this.textRenderer, FOOTER_HINT, 20, this.height - SCREEN_FOOTER_HEIGHT + 4, 0xFFFFFFFF);
+        if (VaultStorageManager.shouldShowBrowserHint()) context.text(this.font, FOOTER_HINT, 20, this.height - SCREEN_FOOTER_HEIGHT + 4, 0xFFFFFFFF);
     }
 
     private void drawItemTooltipImmediately(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             ItemStack stack,
             int mouseX,
             int mouseY
     ) {
-        if (this.client == null) {
+        if (this.minecraft == null) {
             return;
         }
 
-        List<TooltipComponent> components = new ArrayList<>();
-        for (Text line : Screen.getTooltipFromItem(this.client, stack)) {
-            components.add(TooltipComponent.of(line.asOrderedText()));
+        List<ClientTooltipComponent> components = new ArrayList<>();
+        for (Component line : Screen.getTooltipFromItem(this.minecraft, stack)) {
+            components.add(ClientTooltipComponent.create(line.getVisualOrderText()));
         }
-        stack.getTooltipData().ifPresent(data ->
-                components.add(components.isEmpty() ? 0 : 1, TooltipComponent.of(data)));
+        stack.getTooltipImage().ifPresent(data ->
+                components.add(components.isEmpty() ? 0 : 1, ClientTooltipComponent.create(data)));
 
-        context.drawTooltipImmediately(
-                this.textRenderer,
+        context.tooltip(
+                this.font,
                 components,
                 mouseX,
                 mouseY,
-                HoveredTooltipPositioner.INSTANCE,
-                stack.get(DataComponentTypes.TOOLTIP_STYLE)
+                DefaultTooltipPositioner.INSTANCE,
+                stack.get(DataComponents.TOOLTIP_STYLE)
         );
     }
 
     private void updateProfileLabel() {
         if (this.profileLabelButton != null) {
-            this.profileLabelButton.setMessage(Text.literal(VaultStorageManager.getSelectedProfileLabel()));
+            this.profileLabelButton.setMessage(Component.literal(VaultStorageManager.getSelectedProfileLabel()));
         }
     }
 
@@ -323,14 +322,14 @@ public final class VaultBrowserScreen extends Screen {
         return this.searchField != null && this.searchField.isFocused();
     }
 
-    private void writeSearchCharacter(KeyInput input) {
+    private void writeSearchCharacter(KeyEvent input) {
         String character = searchCharacterForKey(input);
         if (!character.isEmpty()) {
-            this.searchField.write(character);
+            this.searchField.insertText(character);
         }
     }
 
-    private String searchCharacterForKey(KeyInput input) {
+    private String searchCharacterForKey(KeyEvent input) {
         if (hasTextModifier(input)) {
             return "";
         }
@@ -394,7 +393,7 @@ public final class VaultBrowserScreen extends Screen {
         }
     }
 
-    private boolean hasTextModifier(KeyInput input) {
+    private boolean hasTextModifier(KeyEvent input) {
         int modifiers = input.modifiers();
         int textModifiers = GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
         return (modifiers & textModifiers) != 0;
@@ -411,7 +410,7 @@ public final class VaultBrowserScreen extends Screen {
     }
 
     private String getSearchQuery() {
-        return this.searchField == null ? this.searchQuery : this.searchField.getText();
+        return this.searchField == null ? this.searchQuery : this.searchField.getValue();
     }
 
     private boolean isSearchActive() {
@@ -479,9 +478,9 @@ public final class VaultBrowserScreen extends Screen {
             return "";
         }
 
-        appendSearchValue(builder, stack.getName().getString());
+        appendSearchValue(builder, stack.getHoverName().getString());
         appendSearchValue(builder, stack.getItem().toString());
-        for (Text loreLine : VaultStorageManager.getLoreLines(stack)) {
+        for (Component loreLine : VaultStorageManager.getLoreLines(stack)) {
             appendSearchValue(builder, loreLine.getString());
         }
         return builder.toString();
@@ -549,7 +548,7 @@ public final class VaultBrowserScreen extends Screen {
     private void refreshScrollBounds() {
         int contentHeight = computeContentHeight();
         this.maxScroll = Math.max(0, contentHeight - (this.height - SCREEN_HEADER_HEIGHT - SCREEN_FOOTER_HEIGHT));
-        this.scroll = MathHelper.clamp(this.scroll, 0, this.maxScroll);
+        this.scroll = Mth.clamp(this.scroll, 0, this.maxScroll);
     }
 
     private int computeContentHeight() {
@@ -598,7 +597,7 @@ public final class VaultBrowserScreen extends Screen {
     }
 
     private void drawPanel(
-            DrawContext context,
+            GuiGraphicsExtractor context,
             VaultStorageManager.VaultBrowserEntry entry,
             int x,
             int y,
@@ -616,9 +615,9 @@ public final class VaultBrowserScreen extends Screen {
                 : searchMatched ? 0xFFB88920 : highlighted ? 0xFF7A3A12 : 0xFF3A1612;
         int bottomBorderColor = rightBorderColor;
 
-        context.getMatrices().pushMatrix();
-        context.getMatrices().translate(x, y);
-        context.getMatrices().scale(getPanelScale(), getPanelScale());
+        context.pose().pushMatrix();
+        context.pose().translate(x, y);
+        context.pose().scale(getPanelScale(), getPanelScale());
 
         context.fillGradient(
                 0,
@@ -637,11 +636,11 @@ public final class VaultBrowserScreen extends Screen {
         boolean showVaultTag = hasCustomName || VaultStorageManager.shouldAlwaysShowVaultNumber();
         String title = fitTitle(VaultStorageManager.getDisplayName(entry.vaultNumber()), width - (PANEL_PADDING * 2) - (showVaultTag ? 28 : 0));
         int titleColor = entry.locked() ? 0xFFFF8A7A : hasCustomName ? 0xFFE86A5C : 0xFFFFFF;
-        context.drawTextWithShadow(this.textRenderer, Text.literal(title), PANEL_PADDING, 5, titleColor);
+        context.text(this.font, Component.literal(title), PANEL_PADDING, 5, titleColor);
         if (showVaultTag) {
             String vaultTag = "#" + entry.vaultNumber();
-            int vaultTagWidth = this.textRenderer.getWidth(vaultTag);
-            context.drawTextWithShadow(this.textRenderer, Text.literal(vaultTag), width - PANEL_PADDING - vaultTagWidth, 5, 0xB8B8B8);
+            int vaultTagWidth = this.font.width(vaultTag);
+            context.text(this.font, Component.literal(vaultTag), width - PANEL_PADDING - vaultTagWidth, 5, 0xB8B8B8);
         }
 
         int slotBaseX = PANEL_PADDING;
@@ -654,20 +653,20 @@ public final class VaultBrowserScreen extends Screen {
                 fillSlotHighlight(context, slotBaseX, slotBaseY);
             }
             if (!entry.menuIcon().isEmpty()) {
-                context.drawItem(entry.menuIcon(), slotBaseX, slotBaseY);
+                context.item(entry.menuIcon(), slotBaseX, slotBaseY);
             }
             if (menuIconMatched) {
                 drawSlotHighlight(context, slotBaseX, slotBaseY);
             }
-            context.drawTextWithShadow(this.textRenderer, Text.literal("Locked"), slotBaseX + SLOT_SIZE + 4, slotBaseY, 0xFFFF7868);
+            context.text(this.font, Component.literal("Locked"), slotBaseX + SLOT_SIZE + 4, slotBaseY, 0xFFFF7868);
             String price = entry.price().isBlank() ? "Price unavailable" : entry.price();
             String fittedPrice = fitTitle(price, width - slotBaseX - SLOT_SIZE - PANEL_PADDING - 4);
-            context.drawTextWithShadow(this.textRenderer, Text.literal(fittedPrice), slotBaseX + SLOT_SIZE + 4, slotBaseY + 9, 0xFF55FF55);
+            context.text(this.font, Component.literal(fittedPrice), slotBaseX + SLOT_SIZE + 4, slotBaseY + 9, 0xFF55FF55);
             if (!entry.legendLevelRequirement().isBlank()) {
                 String requirement = fitTitle(entry.legendLevelRequirement(), width - (PANEL_PADDING * 2));
-                context.drawTextWithShadow(this.textRenderer, Text.literal(requirement), slotBaseX, slotBaseY + 19, 0xFF55CCFF);
+                context.text(this.font, Component.literal(requirement), slotBaseX, slotBaseY + 19, 0xFF55CCFF);
             }
-            context.getMatrices().popMatrix();
+            context.pose().popMatrix();
             return;
         }
 
@@ -678,13 +677,13 @@ public final class VaultBrowserScreen extends Screen {
                 fillSlotHighlight(context, slotBaseX, slotBaseY);
             }
             if (!entry.menuIcon().isEmpty()) {
-                context.drawItem(entry.menuIcon(), slotBaseX, slotBaseY);
+                context.item(entry.menuIcon(), slotBaseX, slotBaseY);
             }
             if (menuIconMatched) {
                 drawSlotHighlight(context, slotBaseX, slotBaseY);
             }
-            context.drawTextWithShadow(this.textRenderer, Text.literal("Unlocked"), slotBaseX + SLOT_SIZE + 4, slotBaseY + 4, 0xFF55DD77);
-            context.getMatrices().popMatrix();
+            context.text(this.font, Component.literal("Unlocked"), slotBaseX + SLOT_SIZE + 4, slotBaseY + 4, 0xFF55DD77);
+            context.pose().popMatrix();
             return;
         }
 
@@ -701,22 +700,22 @@ public final class VaultBrowserScreen extends Screen {
                 fillSlotHighlight(context, slotX, slotY);
             }
             if (!stack.isEmpty()) {
-                context.drawItem(stack, slotX, slotY);
-                context.drawStackOverlay(this.textRenderer, stack, slotX, slotY);
+                context.item(stack, slotX, slotY);
+                context.itemDecorations(this.font, stack, slotX, slotY);
             }
             if (itemMatched) {
                 drawSlotHighlight(context, slotX, slotY);
             }
         }
 
-        context.getMatrices().popMatrix();
+        context.pose().popMatrix();
     }
 
-    private void fillSlotHighlight(DrawContext context, int x, int y) {
+    private void fillSlotHighlight(GuiGraphicsExtractor context, int x, int y) {
         context.fill(x, y, x + SLOT_RENDER_SIZE, y + SLOT_RENDER_SIZE, 0x55FFD84D);
     }
 
-    private void drawSlotHighlight(DrawContext context, int x, int y) {
+    private void drawSlotHighlight(GuiGraphicsExtractor context, int x, int y) {
         int right = x + SLOT_RENDER_SIZE;
         int bottom = y + SLOT_RENDER_SIZE;
         context.fill(x - 1, y - 1, right + 1, y, 0xFFFFD84D);
@@ -726,8 +725,8 @@ public final class VaultBrowserScreen extends Screen {
     }
 
     private HoveredSlot findHoveredSlot(VaultStorageManager.VaultBrowserEntry entry, int x, int y, int mouseX, int mouseY) {
-        int localMouseX = MathHelper.floor((mouseX - x) / getPanelScale());
-        int localMouseY = MathHelper.floor((mouseY - y) / getPanelScale());
+        int localMouseX = Mth.floor((mouseX - x) / getPanelScale());
+        int localMouseY = Mth.floor((mouseY - y) / getPanelScale());
         int slotBaseX = PANEL_PADDING;
         int slotBaseY = PANEL_HEADER_HEIGHT + PANEL_PADDING;
 
@@ -737,13 +736,13 @@ public final class VaultBrowserScreen extends Screen {
                     && localMouseY >= slotBaseY
                     && localMouseY < slotBaseY + SLOT_RENDER_SIZE
                     && !entry.menuIcon().isEmpty()) {
-                List<Text> tooltip = new ArrayList<>();
-                tooltip.add(entry.menuIcon().getName());
+                List<Component> tooltip = new ArrayList<>();
+                tooltip.add(entry.menuIcon().getHoverName());
                 if (!entry.price().isBlank()) {
-                    tooltip.add(Text.literal(entry.price()));
+                    tooltip.add(Component.literal(entry.price()));
                 }
                 if (!entry.legendLevelRequirement().isBlank()) {
-                    tooltip.add(Text.literal(entry.legendLevelRequirement()));
+                    tooltip.add(Component.literal(entry.legendLevelRequirement()));
                 }
                 return new HoveredSlot(entry.menuIcon(), List.copyOf(tooltip));
             }
@@ -756,7 +755,7 @@ public final class VaultBrowserScreen extends Screen {
                     && localMouseY >= slotBaseY
                     && localMouseY < slotBaseY + SLOT_RENDER_SIZE
                     && !entry.menuIcon().isEmpty()) {
-                return new HoveredSlot(entry.menuIcon(), List.of(entry.menuIcon().getName()));
+                return new HoveredSlot(entry.menuIcon(), List.of(entry.menuIcon().getHoverName()));
             }
             return null;
         }
@@ -778,20 +777,20 @@ public final class VaultBrowserScreen extends Screen {
         return null;
     }
 
-    private List<Text> buildTooltip(ItemStack stack) {
-        List<Text> tooltip = new ArrayList<>();
-        tooltip.add(stack.getName());
+    private List<Component> buildTooltip(ItemStack stack) {
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(stack.getHoverName());
         tooltip.addAll(VaultStorageManager.getLoreLines(stack));
         return tooltip;
     }
 
     private String fitTitle(String title, int maxWidth) {
-        if (title == null || title.isBlank() || this.textRenderer.getWidth(title) <= maxWidth) {
+        if (title == null || title.isBlank() || this.font.width(title) <= maxWidth) {
             return title;
         }
 
         String trimmed = title;
-        while (trimmed.length() > 1 && this.textRenderer.getWidth(trimmed + "...") > maxWidth) {
+        while (trimmed.length() > 1 && this.font.width(trimmed + "...") > maxWidth) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
 
@@ -837,7 +836,7 @@ public final class VaultBrowserScreen extends Screen {
         return null;
     }
 
-    private record HoveredSlot(ItemStack stack, List<Text> tooltip) {
+    private record HoveredSlot(ItemStack stack, List<Component> tooltip) {
     }
 
     public record VaultPanel(VaultStorageManager.VaultBrowserEntry entry) {

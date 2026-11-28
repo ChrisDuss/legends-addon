@@ -1,28 +1,27 @@
 package legends.ultra.cool.addons.util;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.Registries;
-import net.minecraft.storage.NbtWriteView;
-import net.minecraft.text.Text;
-import net.minecraft.util.ErrorReporter;
-import net.minecraft.util.Identifier;
-
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.storage.TagValueOutput;
 
 public class EntityDebug {
     private static final Pattern HEALTH_PATTERN = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*/\\s*(\\d+(?:[.,]\\d+)?)");
 
     public static String dumpTargetFiltered(LivingEntity e) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return null;
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.level == null) return null;
         if (!(e instanceof LivingEntity mob)) {
-            client.player.sendMessage(Text.literal("[LegendsAddon] Target is not a LivingEntity"), false);
+            client.player.sendSystemMessage(Component.literal("[LegendsAddon] Target is not a LivingEntity"));
             return null;
         }
 
@@ -36,7 +35,7 @@ public class EntityDebug {
     }
 
     public static double[] getMobStats(LivingEntity e) {
-        ItemStack main = e.getMainHandStack();
+        ItemStack main = e.getMainHandItem();
         String mobName = e.getDisplayName().getString();
 
         double maxHp = e.getMaxHealth();
@@ -56,10 +55,10 @@ public class EntityDebug {
     private static int readCustomInt(ItemStack stack, String key) {
         if (stack.isEmpty()) return 0;
 
-        NbtComponent custom = stack.get(DataComponentTypes.CUSTOM_DATA);
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
         if (custom == null || custom.isEmpty()) return 0;
 
-        NbtCompound nbt = custom.copyNbt();
+        CompoundTag nbt = custom.copyTag();
         return nbt.getInt(key).orElse(0);
     }
 
@@ -67,23 +66,23 @@ public class EntityDebug {
         return Double.parseDouble(value.replace(',', '.'));
     }
 
-    public static NbtCompound getEntityFullNbt(LivingEntity entity) {
+    public static CompoundTag getEntityFullNbt(LivingEntity entity) {
         if (entity == null) {
-            return new NbtCompound();
+            return new CompoundTag();
         }
         try {
-            NbtWriteView writeView = NbtWriteView.create(ErrorReporter.EMPTY);
-            entity.writeData(writeView);
-            NbtCompound nbt = writeView.getNbt();
+            TagValueOutput writeView = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
+            entity.saveWithoutId(writeView);
+            CompoundTag nbt = writeView.buildResult();
             if (!nbt.contains("id")) {
-                Identifier id = Registries.ENTITY_TYPE.getId(entity.getType());
+                Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
                 if (id != null) {
                     nbt.putString("id", id.toString());
                 }
             }
             return nbt;
         } catch (Exception e) {
-            return new NbtCompound();
+            return new CompoundTag();
         }
     }
 }

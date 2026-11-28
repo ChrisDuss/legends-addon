@@ -1,10 +1,12 @@
 package legends.ultra.cool.addons.hud;
 
+import legends.ultra.cool.addons.LegendsAddon;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.util.AddonServerGate;
 import legends.ultra.cool.addons.util.UiVisibility;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 
 public class HudRenderer {
     private static boolean initialized = false;
@@ -16,11 +18,11 @@ public class HudRenderer {
         if (initialized) return;
         initialized = true;
 
-        HudRenderCallback.EVENT.register((context, tickDelta) -> {
-            MinecraftClient client = MinecraftClient.getInstance();
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(LegendsAddon.MOD_ID, "widgets"), (context, tickDelta) -> {
+            Minecraft client = Minecraft.getInstance();
             if (client != null && client.getWindow() != null) {
-                int scaledWidth = client.getWindow().getScaledWidth();
-                int scaledHeight = client.getWindow().getScaledHeight();
+                int scaledWidth = context.guiWidth();
+                int scaledHeight = context.guiHeight();
 
                 if (lastScaledWidth <= 0 || lastScaledHeight <= 0) {
                     HudManager.getWidgets().forEach(WidgetConfigManager::applyWidgetPosition);

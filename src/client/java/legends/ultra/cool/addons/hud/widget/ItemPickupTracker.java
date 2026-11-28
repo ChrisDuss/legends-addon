@@ -3,15 +3,14 @@ package legends.ultra.cool.addons.hud.widget;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudEditorScreen;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -55,18 +54,18 @@ public class ItemPickupTracker extends HudWidget {
         instance = this;
     }
 
-    public void tick(MinecraftClient client) {
+    public void tick(Minecraft client) {
         tickNotifications();
         if (client == null || client.player == null) {
             resetState();
             return;
         }
-        if (!client.player.getUuid().equals(baselinePlayerUuid)) {
+        if (!client.player.getUUID().equals(baselinePlayerUuid)) {
             resetState();
-            baselinePlayerUuid = client.player.getUuid();
+            baselinePlayerUuid = client.player.getUUID();
         }
 
-        boolean containerOpen = client.currentScreen instanceof HandledScreen<?>;
+        boolean containerOpen = client.gui.screen() instanceof AbstractContainerScreen<?>;
         boolean trackContainers = WidgetConfigManager.getBool(getName(), TRACK_CONTAINERS_KEY, false);
         boolean baselineOnly = !hasBaseline || baselineOnlyTicks > 0 || (containerOpen && !trackContainers);
 
@@ -88,11 +87,11 @@ public class ItemPickupTracker extends HudWidget {
         }
     }
 
-    private static List<InventoryCount> countItems(PlayerInventory inventory) {
+    private static List<InventoryCount> countItems(Inventory inventory) {
         List<InventoryCount> counts = new ArrayList<>();
 
-        for (int i = 0; i < inventory.size(); i++) {
-            ItemStack stack = inventory.getStack(i);
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) {
                 continue;
             }
@@ -161,8 +160,8 @@ public class ItemPickupTracker extends HudWidget {
 
     private static boolean matches(ItemStack oldStack, ItemStack newStack, MatchMode mode) {
         return switch (mode) {
-            case EXACT -> ItemStack.areItemsAndComponentsEqual(oldStack, newStack);
-            case ITEM_ONLY -> oldStack.isOf(newStack.getItem());
+            case EXACT -> ItemStack.isSameItemSameComponents(oldStack, newStack);
+            case ITEM_ONLY -> oldStack.is(newStack.getItem());
         };
     }
 
@@ -196,7 +195,7 @@ public class ItemPickupTracker extends HudWidget {
         int durationTicks = getDurationTicks();
         for (int i = 0; i < notifications.size(); i++) {
             PickupNotification notification = notifications.get(i);
-            if (ItemStack.areItemsAndComponentsEqual(notification.stack, stack)) {
+            if (ItemStack.isSameItemSameComponents(notification.stack, stack)) {
                 notification.delta += delta;
                 if (notification.delta == 0) {
                     notifications.remove(i);
@@ -213,7 +212,7 @@ public class ItemPickupTracker extends HudWidget {
     private void enqueueReplace(ItemStack stack, int delta) {
         int durationTicks = getDurationTicks();
         for (PickupNotification notification : notifications) {
-            if (ItemStack.areItemsAndComponentsEqual(notification.stack, stack)) {
+            if (ItemStack.isSameItemSameComponents(notification.stack, stack)) {
                 if (Integer.signum(notification.delta) == Integer.signum(delta)) {
                     notification.delta += delta;
                 } else {
@@ -269,12 +268,12 @@ public class ItemPickupTracker extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        boolean editorPreview = client.currentScreen instanceof HudEditorScreen;
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
+        boolean editorPreview = client.gui.screen() instanceof HudEditorScreen;
         if (client.player == null && !editorPreview) return;
 
-        TextRenderer textRenderer = client.textRenderer;
+        Font textRenderer = client.font;
         if (notifications.isEmpty() && !editorPreview) {
             return;
         }
@@ -316,8 +315,8 @@ public class ItemPickupTracker extends HudWidget {
             int rowY = top + i * (ITEM_SIZE + ROW_GAP);
             int color = notification.delta > 0 ? gainColor : removeColor;
 
-            context.drawItem(notification.stack, left, rowY);
-            context.drawText(
+            context.item(notification.stack, left, rowY);
+            context.text(
                     textRenderer,
                     formatRow(notification),
                     left + ITEM_SIZE + TEXT_GAP,
@@ -331,12 +330,12 @@ public class ItemPickupTracker extends HudWidget {
 
     @Override
     public double getWidth() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
-            return getPlaceholderWidth(client.textRenderer);
+            return getPlaceholderWidth(client.font);
         }
 
-        return notifications.isEmpty() ? getPlaceholderWidth(client.textRenderer) : getRowsWidth(client.textRenderer);
+        return notifications.isEmpty() ? getPlaceholderWidth(client.font) : getRowsWidth(client.font);
     }
 
     @Override
@@ -506,13 +505,13 @@ public class ItemPickupTracker extends HudWidget {
         );
     }
 
-    private void drawPlaceholder(DrawContext context, TextRenderer textRenderer, int x, int y, int colorAdd, int colorRemove, boolean shadow) {
+    private void drawPlaceholder(GuiGraphicsExtractor context, Font textRenderer, int x, int y, int colorAdd, int colorRemove, boolean shadow) {
         int secondRowY = y + ITEM_SIZE + ROW_GAP;
 
-        context.drawItem(new ItemStack(Items.DIRT), x, y);
-        context.drawText(textRenderer, "+1 Item", x + ITEM_SIZE + TEXT_GAP, textYForRow(y, ITEM_SIZE, textRenderer), colorAdd, shadow);
-        context.drawItem(new ItemStack(Items.DIRT), x, secondRowY);
-        context.drawText(textRenderer, "-1 Item", x + ITEM_SIZE + TEXT_GAP, textYForRow(secondRowY, ITEM_SIZE, textRenderer), colorRemove, shadow);
+        context.item(new ItemStack(Items.DIRT), x, y);
+        context.text(textRenderer, "+1 Item", x + ITEM_SIZE + TEXT_GAP, textYForRow(y, ITEM_SIZE, textRenderer), colorAdd, shadow);
+        context.item(new ItemStack(Items.DIRT), x, secondRowY);
+        context.text(textRenderer, "-1 Item", x + ITEM_SIZE + TEXT_GAP, textYForRow(secondRowY, ITEM_SIZE, textRenderer), colorRemove, shadow);
     }
 
     private boolean usesDecoratedBounds() {
@@ -538,7 +537,7 @@ public class ItemPickupTracker extends HudWidget {
 
     private static InventoryCount findMatching(List<InventoryCount> counts, ItemStack stack) {
         for (InventoryCount count : counts) {
-            if (ItemStack.areItemsAndComponentsEqual(count.stack, stack)) {
+            if (ItemStack.isSameItemSameComponents(count.stack, stack)) {
                 return count;
             }
         }
@@ -546,18 +545,18 @@ public class ItemPickupTracker extends HudWidget {
     }
 
     private static ItemStack getCursorStack() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.player.currentScreenHandler == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.player.containerMenu == null) {
             return ItemStack.EMPTY;
         }
 
-        return client.player.currentScreenHandler.getCursorStack();
+        return client.player.containerMenu.getCarried();
     }
 
-    private int getRowsWidth(TextRenderer textRenderer) {
+    private int getRowsWidth(Font textRenderer) {
         int maxTextWidth = 0;
         for (PickupNotification notification : notifications) {
-            maxTextWidth = Math.max(maxTextWidth, textRenderer.getWidth(formatRow(notification)));
+            maxTextWidth = Math.max(maxTextWidth, textRenderer.width(formatRow(notification)));
         }
         return ITEM_SIZE + TEXT_GAP + maxTextWidth;
     }
@@ -566,21 +565,21 @@ public class ItemPickupTracker extends HudWidget {
         return notifications.size() * ITEM_SIZE + Math.max(0, notifications.size() - 1) * ROW_GAP;
     }
 
-    private static int getPlaceholderWidth(TextRenderer textRenderer) {
-        return ITEM_SIZE + TEXT_GAP + textRenderer.getWidth("+1 Item");
+    private static int getPlaceholderWidth(Font textRenderer) {
+        return ITEM_SIZE + TEXT_GAP + textRenderer.width("+1 Item");
     }
 
     private static int getPlaceholderHeight() {
         return ITEM_SIZE * 2 + ROW_GAP;
     }
 
-    private static int textYForRow(int rowY, int rowHeight, TextRenderer textRenderer) {
-        return rowY + (rowHeight - textRenderer.fontHeight) / 2 + TEXT_Y_OFFSET;
+    private static int textYForRow(int rowY, int rowHeight, Font textRenderer) {
+        return rowY + (rowHeight - textRenderer.lineHeight) / 2 + TEXT_Y_OFFSET;
     }
 
     private String formatRow(PickupNotification notification) {
         String sign = notification.delta > 0 ? "+" : "-";
-        return sign + Math.abs(notification.delta) + " " + notification.stack.getName().getString();
+        return sign + Math.abs(notification.delta) + " " + notification.stack.getHoverName().getString();
     }
 
     private int getDurationTicks() {
@@ -666,13 +665,13 @@ public class ItemPickupTracker extends HudWidget {
 
     private static Set<String> stackFilterNames(ItemStack stack) {
         Set<String> names = new HashSet<>();
-        String id = Registries.ITEM.getId(stack.getItem()).toString();
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         names.add(normalizeFilterName(id));
         int colon = id.indexOf(':');
         if (colon >= 0 && colon + 1 < id.length()) {
             names.add(normalizeFilterName(id.substring(colon + 1)));
         }
-        names.add(normalizeFilterName(stack.getName().getString()));
+        names.add(normalizeFilterName(stack.getHoverName().getString()));
         return names;
     }
 

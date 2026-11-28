@@ -1,8 +1,7 @@
 package legends.ultra.cool.addons.util;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
-import net.minecraft.client.MinecraftClient;
-
+import net.minecraft.client.Minecraft;
 import java.util.Locale;
 
 public final class AddonServerGate {
@@ -35,22 +34,22 @@ public final class AddonServerGate {
     }
 
     public static String getCurrentServerAddress() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.isInSingleplayer()) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.isLocalServer()) {
             return "";
         }
 
-        var entry = client.getCurrentServerEntry();
-        if (entry == null || entry.address == null) {
-            if (client.getNetworkHandler() != null
-                    && client.getNetworkHandler().getConnection() != null
-                    && client.getNetworkHandler().getConnection().getAddress() != null) {
-                return normalizeServerAddress(client.getNetworkHandler().getConnection().getAddress().toString());
+        var entry = client.getCurrentServer();
+        if (entry == null || entry.ip == null) {
+            if (client.getConnection() != null
+                    && client.getConnection().getConnection() != null
+                    && client.getConnection().getConnection().getRemoteAddress() != null) {
+                return normalizeServerAddress(client.getConnection().getConnection().getRemoteAddress().toString());
             }
             return "";
         }
 
-        return normalizeServerAddress(entry.address);
+        return normalizeServerAddress(entry.ip);
     }
 
     public static boolean isLegendsServerAddress(String address) {

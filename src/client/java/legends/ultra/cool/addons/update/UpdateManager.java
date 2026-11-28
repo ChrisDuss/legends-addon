@@ -6,9 +6,9 @@ import legends.ultra.cool.addons.LegendsAddon;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.VersionParsingException;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.toast.SystemToast;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 
 import java.io.IOException;
@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 
 public final class UpdateManager {
     private static final String MANIFEST_URL =
-            "https://raw.githubusercontent.com/ChrisDuss/legends-addon-1.21.11/main/update-1.21.11.json";
+            "https://raw.githubusercontent.com/ChrisDuss/legends-addon-1.21.11/main/update-26.2.json";
     private static final String MOD_JAR_PREFIX = "legends-addon";
     private static final Pattern SHA256_PATTERN = Pattern.compile("^[a-fA-F0-9]{64}$");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
@@ -74,16 +74,16 @@ public final class UpdateManager {
                 });
     }
 
-    public static Text getButtonText() {
+    public static Component getButtonText() {
         return switch (state) {
-            case NOT_CHECKED -> Text.literal("Legends Addon: Check update");
-            case CHECKING -> Text.literal("Legends Addon: Checking...");
-            case UP_TO_DATE -> Text.literal("Legends Addon: Up to date");
-            case AVAILABLE -> Text.literal("Update Legends Addon");
-            case FAILED -> Text.literal("Legends Addon: Retry update check");
-            case DOWNLOADING -> Text.literal("Legends Addon: Updating...");
-            case INSTALLED -> Text.literal("Legends Addon: Restart required");
-            case INSTALL_FAILED -> Text.literal("Legends Addon: Retry update");
+            case NOT_CHECKED -> Component.literal("Legends Addon: Check update");
+            case CHECKING -> Component.literal("Legends Addon: Checking...");
+            case UP_TO_DATE -> Component.literal("Legends Addon: Up to date");
+            case AVAILABLE -> Component.literal("Update Legends Addon");
+            case FAILED -> Component.literal("Legends Addon: Retry update check");
+            case DOWNLOADING -> Component.literal("Legends Addon: Updating...");
+            case INSTALLED -> Component.literal("Legends Addon: Restart required");
+            case INSTALL_FAILED -> Component.literal("Legends Addon: Retry update");
         };
     }
 
@@ -113,7 +113,7 @@ public final class UpdateManager {
         return statusMessage;
     }
 
-    public static void downloadAndInstall(MinecraftClient client) {
+    public static void downloadAndInstall(Minecraft client) {
         UpdateManifest manifest = availableManifest;
         if (manifest == null || state == State.DOWNLOADING) {
             return;
@@ -166,11 +166,17 @@ public final class UpdateManager {
         if (url.isBlank()) {
             url = "https://github.com/ChrisDuss/legends-addon-1.21.11/releases";
         }
-        Util.getOperatingSystem().open(url);
+        Util.getPlatform().openUri(url);
     }
 
     private static void handleManifestResponse(HttpResponse<String> response) {
         try {
+            if (response.statusCode() == 404) {
+                availableManifest = null;
+                state = State.UP_TO_DATE;
+                statusMessage = "No update published for Minecraft 26.2";
+                return;
+            }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new IOException("Update manifest failed with HTTP " + response.statusCode());
             }
@@ -507,7 +513,7 @@ public final class UpdateManager {
         LegendsAddon.LOGGER.warn(message, throwable);
     }
 
-    private static void failInstall(MinecraftClient client, String message, Throwable throwable) {
+    private static void failInstall(Minecraft client, String message, Throwable throwable) {
         state = State.INSTALL_FAILED;
         String detail = throwable == null ? "" : safeTrim(throwable.getMessage());
         statusMessage = detail.isBlank() ? message : message + ": " + detail;
@@ -517,16 +523,16 @@ public final class UpdateManager {
         showToast(client, "Legends Addon update failed", statusMessage);
     }
 
-    private static void showToast(MinecraftClient client, String title, String description) {
+    private static void showToast(Minecraft client, String title, String description) {
         if (client == null) {
             return;
         }
 
-        client.execute(() -> SystemToast.show(
-                client.getToastManager(),
-                SystemToast.Type.PERIODIC_NOTIFICATION,
-                Text.literal(title),
-                Text.literal(description)
+        client.execute(() -> SystemToast.addOrUpdate(
+                client.gui.toastManager(),
+                SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                Component.literal(title),
+                Component.literal(description)
         ));
     }
 

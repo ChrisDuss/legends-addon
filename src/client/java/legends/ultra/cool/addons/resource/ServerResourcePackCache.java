@@ -7,12 +7,11 @@ import legends.ultra.cool.addons.data.AddonConfigPaths;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.util.AddonServerGate;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.resource.server.ServerResourcePackLoader;
-import net.minecraft.network.ClientConnection;
-import net.minecraft.network.packet.c2s.common.ResourcePackStatusC2SPacket;
-import net.minecraft.network.packet.s2c.common.ResourcePackSendS2CPacket;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.server.DownloadedPackSource;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket;
+import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,7 +60,7 @@ public final class ServerResourcePackCache {
         });
     }
 
-    public static boolean tryHandle(ResourcePackSendS2CPacket packet, MinecraftClient client, ClientConnection connection) {
+    public static boolean tryHandle(ClientboundResourcePackPushPacket packet, Minecraft client, Connection connection) {
         if (!isEnabled()) {
             return false;
         }
@@ -96,7 +95,7 @@ public final class ServerResourcePackCache {
         }
 
         loadCachedPack(client, id, hash, cachedPack, true);
-        connection.send(new ResourcePackStatusC2SPacket(id, ResourcePackStatusC2SPacket.Status.DOWNLOADED));
+        connection.send(new ServerboundResourcePackPacket(id, ServerboundResourcePackPacket.Action.DOWNLOADED));
         return true;
     }
 
@@ -106,18 +105,18 @@ public final class ServerResourcePackCache {
         }
     }
 
-    public static void onStatusSent(ResourcePackStatusC2SPacket packet) {
+    public static void onStatusSent(ServerboundResourcePackPacket packet) {
         UUID id = packet.id();
-        ResourcePackStatusC2SPacket.Status status = packet.status();
+        ServerboundResourcePackPacket.Action status = packet.action();
         String hash = PENDING_HASHES.get(id);
 
-        if (status == ResourcePackStatusC2SPacket.Status.SUCCESSFULLY_LOADED && hash != null) {
-            markActive(MinecraftClient.getInstance(), id, hash);
+        if (status == ServerboundResourcePackPacket.Action.SUCCESSFULLY_LOADED && hash != null) {
+            markActive(Minecraft.getInstance(), id, hash);
             PENDING_HASHES.remove(id);
             return;
         }
 
-        if (status.hasFinished()) {
+        if (status.isTerminal()) {
             PENDING_HASHES.remove(id);
         }
     }
@@ -175,7 +174,7 @@ public final class ServerResourcePackCache {
         }
     }
 
-    public static UpdateResult updateSavedCandidateFromLatestLog(MinecraftClient client) {
+    public static UpdateResult updateSavedCandidateFromLatestLog(Minecraft client) {
         if (client == null) {
             return new UpdateResult(false, "Minecraft client unavailable.");
         }
@@ -201,7 +200,7 @@ public final class ServerResourcePackCache {
         return new UpdateResult(true, "Updated cache to " + candidate.hash().substring(0, 8) + ".");
     }
 
-    private static void preloadBestCachedPack(MinecraftClient client) {
+    private static void preloadBestCachedPack(Minecraft client) {
         Optional<Candidate> candidate = savedPreloadCandidate(client);
 
         if (candidate.isEmpty() && AddonServerGate.isOnLegendsServer()) {
@@ -216,17 +215,17 @@ public final class ServerResourcePackCache {
         });
     }
 
-    private static Optional<Candidate> savedPreloadCandidate(MinecraftClient client) {
+    private static Optional<Candidate> savedPreloadCandidate(Minecraft client) {
         return savedCandidate(client)
                 .or(() -> verifiedDefaultCandidate(client));
     }
 
-    private static void loadCachedPack(MinecraftClient client, UUID id, String hash, Path path, boolean forServerJoin) {
-        ServerResourcePackLoader loader = client.getServerResourcePackProvider();
-        CompletableFuture<Void> loadFuture = loader.getPackLoadFuture(id);
+    private static void loadCachedPack(Minecraft client, UUID id, String hash, Path path, boolean forServerJoin) {
+        DownloadedPackSource loader = client.getDownloadedPackSource();
+        CompletableFuture<Void> loadFuture = loader.waitForPackFeedback(id);
 
-        loader.addResourcePack(id, path);
-        loader.acceptAll();
+        loader.pushLocalPack(id, path);
+        loader.allowServerPacks();
 
         loadFuture.whenComplete((ignored, throwable) -> client.execute(() -> {
             if (throwable == null) {
@@ -240,20 +239,20 @@ public final class ServerResourcePackCache {
         }));
     }
 
-    private static void sendLoaded(ClientConnection connection, UUID id) {
-        connection.send(new ResourcePackStatusC2SPacket(id, ResourcePackStatusC2SPacket.Status.ACCEPTED));
-        connection.send(new ResourcePackStatusC2SPacket(id, ResourcePackStatusC2SPacket.Status.DOWNLOADED));
-        connection.send(new ResourcePackStatusC2SPacket(id, ResourcePackStatusC2SPacket.Status.SUCCESSFULLY_LOADED));
+    private static void sendLoaded(Connection connection, UUID id) {
+        connection.send(new ServerboundResourcePackPacket(id, ServerboundResourcePackPacket.Action.ACCEPTED));
+        connection.send(new ServerboundResourcePackPacket(id, ServerboundResourcePackPacket.Action.DOWNLOADED));
+        connection.send(new ServerboundResourcePackPacket(id, ServerboundResourcePackPacket.Action.SUCCESSFULLY_LOADED));
     }
 
-    private static void markActive(MinecraftClient client, UUID id, String hash) {
+    private static void markActive(Minecraft client, UUID id, String hash) {
         activeId = id;
         activeHash = hash;
         SERVER_PACK_IDS.add(id);
         saveCandidate(client, new Candidate(id, hash));
     }
 
-    private static Optional<Candidate> savedCandidate(MinecraftClient client) {
+    private static Optional<Candidate> savedCandidate(Minecraft client) {
         Path config = configPath(client);
         if (!Files.isRegularFile(config)) {
             return Optional.empty();
@@ -273,15 +272,15 @@ public final class ServerResourcePackCache {
         return Optional.empty();
     }
 
-    private static Optional<Candidate> verifiedDefaultCandidate(MinecraftClient client) {
+    private static Optional<Candidate> verifiedDefaultCandidate(Minecraft client) {
         Candidate candidate = new Candidate(DEFAULT_LEGENDS_PACK_ID, DEFAULT_LEGENDS_PACK_HASH);
         return isVerifiedPack(cachedPackPath(client, candidate.id(), candidate.hash()), candidate.hash())
                 ? Optional.of(candidate)
                 : Optional.empty();
     }
 
-    private static Optional<Candidate> latestLogCandidate(MinecraftClient client) {
-        Path log = client.runDirectory.toPath().resolve("downloads").resolve("log.json");
+    private static Optional<Candidate> latestLogCandidate(Minecraft client) {
+        Path log = client.gameDirectory.toPath().resolve("downloads").resolve("log.json");
         if (!Files.isRegularFile(log)) {
             return Optional.empty();
         }
@@ -317,7 +316,7 @@ public final class ServerResourcePackCache {
         }
     }
 
-    private static void saveCandidate(MinecraftClient client, Candidate candidate) {
+    private static void saveCandidate(Minecraft client, Candidate candidate) {
         Path config = configPath(client);
         Properties properties = new Properties();
         properties.setProperty("id", candidate.id().toString());
@@ -332,12 +331,12 @@ public final class ServerResourcePackCache {
         }
     }
 
-    private static Path configPath(MinecraftClient client) {
+    private static Path configPath(Minecraft client) {
         return AddonConfigPaths.configFile(client, CONFIG_FILE);
     }
 
-    private static Path cachedPackPath(MinecraftClient client, UUID id, String hash) {
-        return client.runDirectory.toPath()
+    private static Path cachedPackPath(Minecraft client, UUID id, String hash) {
+        return client.gameDirectory.toPath()
                 .resolve("downloads")
                 .resolve(id.toString())
                 .resolve(hash);

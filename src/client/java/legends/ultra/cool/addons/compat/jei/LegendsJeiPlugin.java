@@ -8,16 +8,15 @@ import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiProperties;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.util.math.Rect2i;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.resources.Identifier;
 import java.util.List;
 
 @JeiPlugin
 public final class LegendsJeiPlugin implements IModPlugin {
-    private static final Identifier PLUGIN_ID = Identifier.of("legends-addon", "vault_browser");
+    private static final Identifier PLUGIN_ID = Identifier.fromNamespaceAndPath("legends-addon", "vault_browser");
 
     @Override
     public Identifier getPluginUid() {
@@ -75,7 +74,7 @@ public final class LegendsJeiPlugin implements IModPlugin {
     private static final class VaultScreenExclusionHandler implements IGlobalGuiHandler {
         @Override
         public List<Rect2i> getGuiExtraAreas() {
-            Screen screen = MinecraftClient.getInstance().currentScreen;
+            Screen screen = Minecraft.getInstance().gui.screen();
             if (screen == null || !VaultStorageManager.shouldHideJeiOverlay(screen)) {
                 return List.of();
             }

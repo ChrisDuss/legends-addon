@@ -1,23 +1,23 @@
 package legends.ultra.cool.addons.mixin.client;
 
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(EntityRenderState.class)
 public interface EntityRenderStateAccessor {
 
-    @Accessor("displayName")
-    void legends$setDisplayName(Text text);
+    @Accessor("nameTag")
+    void legends$setDisplayName(Component text);
 
-    @Accessor("displayName")
-    Text legends$getDisplayName();
+    @Accessor("nameTag")
+    Component legends$getDisplayName();
 
-    @Accessor("nameLabelPos")
-    Vec3d legends$getNameLabelPos();
+    @Accessor("nameTagAttachment")
+    Vec3 legends$getNameLabelPos();
 
-    @Accessor("nameLabelPos")
-    void legends$setNameLabelPos(Vec3d pos);
+    @Accessor("nameTagAttachment")
+    void legends$setNameLabelPos(Vec3 pos);
 }

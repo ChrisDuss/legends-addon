@@ -2,7 +2,7 @@ package legends.ultra.cool.addons.hud.widget;
 
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public class Bar extends HudWidget {
     private static final int LEFT_PADDING = 3;
@@ -24,7 +24,7 @@ public class Bar extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
+    public void render(GuiGraphicsExtractor context) {
         if (!WidgetConfigManager.getBool(ownerId, "barToggle", false)) {
             return;
         }

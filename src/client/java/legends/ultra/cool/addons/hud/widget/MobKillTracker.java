@@ -1,32 +1,34 @@
 package legends.ultra.cool.addons.hud.widget;
 
+import legends.ultra.cool.addons.LegendsAddon;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.HudEditorScreen;
 import legends.ultra.cool.addons.hud.HudWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.render.entity.state.LivingEntityRenderState;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.ComponentType;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.EntityStatuses;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEvent;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -43,6 +45,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 public class MobKillTracker extends HudWidget {
+    private static int nextPreviewEntityId = -1;
     private static final String ENTRIES_KEY = "trackedMobs";
     private static final String MAX_MOBS_KEY = "maxMobs";
     private static final String EXPIRY_SECONDS_KEY = "expirySeconds";
@@ -118,8 +121,8 @@ public class MobKillTracker extends HudWidget {
         if (instance == null) {
             return;
         }
-        if (status == EntityStatuses.PLAY_DEATH_SOUND_OR_ADD_PROJECTILE_HIT_PARTICLES
-                || status == EntityStatuses.ADD_DEATH_PARTICLES) {
+        if (status == EntityEvent.DEATH
+                || status == EntityEvent.POOF) {
             instance.handleDeathSignal(entity);
         }
     }
@@ -142,8 +145,8 @@ public class MobKillTracker extends HudWidget {
         }
     }
 
-    public void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null) {
+    public void tick(Minecraft client) {
+        if (client.player == null || client.level == null) {
             recentAttacks.clear();
             recentRangedCandidates.clear();
             possiblePlayerProjectiles.clear();
@@ -155,7 +158,7 @@ public class MobKillTracker extends HudWidget {
         }
 
         flushInitialEntrySaveIfNeeded();
-        long nowTick = client.inGameHud.getTicks();
+        long nowTick = client.gui.hud.getGuiTicks();
         boolean changed = purgeExpiredEntries(System.currentTimeMillis());
         if (isRangedMagicAttributionEnabled()) {
             updateRangedCandidates(client, nowTick);
@@ -172,7 +175,7 @@ public class MobKillTracker extends HudWidget {
                 continue;
             }
 
-            Entity entity = client.world.getEntityById(attackEntry.getKey());
+            Entity entity = client.level.getEntity(attackEntry.getKey());
             if (entity instanceof LivingEntity living && isDeathState(living)) {
                 countKill(living, attack.snapshot);
                 iterator.remove();
@@ -184,12 +187,12 @@ public class MobKillTracker extends HudWidget {
         }
     }
 
-    private void updateRangedCandidates(MinecraftClient client, long nowTick) {
+    private void updateRangedCandidates(Minecraft client, long nowTick) {
         purgeRangedCandidates(nowTick);
         purgeProjectileCandidates(client, nowTick);
         purgeBlockedRangedTargets(nowTick);
 
-        MobEntity aimedMob = findAimedMob(client);
+        Mob aimedMob = findAimedMob(client);
         if (aimedMob != null) {
             recentRangedCandidates.put(aimedMob.getId(), new RangedCandidate(snapshotMob(aimedMob), nowTick));
         }
@@ -198,12 +201,12 @@ public class MobKillTracker extends HudWidget {
             markNearbyAoeCandidates(client, nowTick);
         }
 
-        for (Entity entity : client.world.getEntities()) {
-            if (!(entity instanceof ProjectileEntity projectile)) {
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (!(entity instanceof Projectile projectile)) {
                 continue;
             }
             if (isOtherPlayerProjectileCandidate(projectile, client, nowTick)) {
-                MobEntity blockedMob = findNearestMobToProjectile(client, projectile);
+                Mob blockedMob = findNearestMobToProjectile(client, projectile);
                 if (blockedMob != null) {
                     blockedRangedTargets.put(blockedMob.getId(), nowTick);
                     recentRangedCandidates.remove(blockedMob.getId());
@@ -215,7 +218,7 @@ public class MobKillTracker extends HudWidget {
                 continue;
             }
 
-            MobEntity nearbyMob = findNearestMobToProjectile(client, projectile);
+            Mob nearbyMob = findNearestMobToProjectile(client, projectile);
             if (nearbyMob != null) {
                 recentRangedCandidates.put(nearbyMob.getId(), new RangedCandidate(snapshotMob(nearbyMob), nowTick));
             }
@@ -226,15 +229,15 @@ public class MobKillTracker extends HudWidget {
         recentRangedCandidates.entrySet().removeIf(entry -> nowTick - entry.getValue().tick > RANGED_CANDIDATE_TICKS);
     }
 
-    private void purgeProjectileCandidates(MinecraftClient client, long nowTick) {
+    private void purgeProjectileCandidates(Minecraft client, long nowTick) {
         possiblePlayerProjectiles.entrySet().removeIf(entry -> {
-            Entity entity = client.world.getEntityById(entry.getKey());
+            Entity entity = client.level.getEntity(entry.getKey());
             return entity == null
                     || entity.isRemoved()
                     || nowTick - entry.getValue() > PROJECTILE_MEMORY_TICKS;
         });
         possibleOtherPlayerProjectiles.entrySet().removeIf(entry -> {
-            Entity entity = client.world.getEntityById(entry.getKey());
+            Entity entity = client.level.getEntity(entry.getKey());
             return entity == null
                     || entity.isRemoved()
                     || nowTick - entry.getValue() > PROJECTILE_MEMORY_TICKS;
@@ -245,12 +248,12 @@ public class MobKillTracker extends HudWidget {
         blockedRangedTargets.entrySet().removeIf(entry -> nowTick - entry.getValue() > OTHER_PROJECTILE_BLOCK_TICKS);
     }
 
-    private void markNearbyAoeCandidates(MinecraftClient client, long nowTick) {
-        for (Entity entity : client.world.getEntities()) {
-            if (!(entity instanceof MobEntity mob) || !mob.isAlive()) {
+    private void markNearbyAoeCandidates(Minecraft client, long nowTick) {
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (!(entity instanceof Mob mob) || !mob.isAlive()) {
                 continue;
             }
-            if (mob.squaredDistanceTo(client.player) <= AOE_RADIUS_SQ) {
+            if (mob.distanceToSqr(client.player) <= AOE_RADIUS_SQ) {
                 if (!hasCompetingOtherPlayer(client, mob)) {
                     recentRangedCandidates.put(mob.getId(), new RangedCandidate(snapshotMob(mob), nowTick));
                 }
@@ -259,31 +262,31 @@ public class MobKillTracker extends HudWidget {
     }
 
     private void rememberMagicAction() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (!isEnabled() || client.player == null || !isRangedMagicAttributionEnabled() || !isHoldingItem(client.player)) {
             return;
         }
 
-        lastMagicActionTick = client.inGameHud.getTicks();
+        lastMagicActionTick = client.gui.hud.getGuiTicks();
     }
 
     private void rememberAttack(Entity entity) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!isEnabled() || client.player == null || !(entity instanceof MobEntity mob)) {
+        Minecraft client = Minecraft.getInstance();
+        if (!isEnabled() || client.player == null || !(entity instanceof Mob mob)) {
             return;
         }
 
         recentAttacks.put(entity.getId(), new RecentAttack(
                 entity.getId(),
-                entity.getUuid(),
+                entity.getUUID(),
                 snapshotMob(mob),
-                client.inGameHud.getTicks()
+                client.gui.hud.getGuiTicks()
         ));
     }
 
     private void handleDeathSignal(LivingEntity entity) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (!isEnabled() || client.player == null || !(entity instanceof MobEntity)) {
+        Minecraft client = Minecraft.getInstance();
+        if (!isEnabled() || client.player == null || !(entity instanceof Mob)) {
             return;
         }
 
@@ -293,15 +296,15 @@ public class MobKillTracker extends HudWidget {
             return;
         }
 
-        PlayerEntity attackingPlayer = entity.getAttackingPlayer();
-        if (attackingPlayer != null && attackingPlayer.getUuid().equals(client.player.getUuid())) {
+        Player attackingPlayer = entity.getLastHurtByPlayer();
+        if (attackingPlayer != null && attackingPlayer.getUUID().equals(client.player.getUUID())) {
             countKill(entity, snapshotMob(entity));
             return;
         }
 
         if (isRangedMagicAttributionEnabled()) {
             RangedCandidate candidate = recentRangedCandidates.remove(entity.getId());
-            long nowTick = client.inGameHud.getTicks();
+            long nowTick = client.gui.hud.getGuiTicks();
             if (candidate != null
                     && nowTick - candidate.tick <= RANGED_CANDIDATE_TICKS
                     && !isBlockedRangedTarget(entity.getId(), nowTick)
@@ -316,13 +319,13 @@ public class MobKillTracker extends HudWidget {
             return;
         }
 
-        UUID uuid = entity.getUuid();
+        UUID uuid = entity.getUUID();
         if (!countedDeaths.add(uuid)) {
             return;
         }
 
         String safeName = snapshot.displayName == null || snapshot.displayName.isBlank()
-                ? entity.getType().getName().getString()
+                ? entity.getType().getDescription().getString()
                 : snapshot.displayName;
         if (!shouldTrackMob(snapshot, safeName)) {
             return;
@@ -410,14 +413,14 @@ public class MobKillTracker extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        boolean editorPreview = client.currentScreen instanceof HudEditorScreen;
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
+        boolean editorPreview = client.gui.screen() instanceof HudEditorScreen;
         if (client.player == null && !editorPreview) {
             return;
         }
 
-        TextRenderer textRenderer = client.textRenderer;
+        Font textRenderer = client.font;
         flushInitialEntrySaveIfNeeded();
         List<MobEntry> rows = entries.isEmpty() && editorPreview ? placeholderRows() : List.copyOf(entries);
         if (rows.isEmpty()) {
@@ -456,25 +459,26 @@ public class MobKillTracker extends HudWidget {
             drawMobPreview(context, client, entry, left, rowY);
 
             String countText = "x" + Math.max(0, entry.count) + " kills";
-            context.drawText(
+            context.text(
                     textRenderer,
                     countText,
                     left + ENTITY_BOX + TEXT_GAP,
-                    rowY + (ENTITY_BOX - textRenderer.fontHeight) / 2,
+                    rowY + (ENTITY_BOX - textRenderer.lineHeight) / 2,
                     countColor,
                     !bgToggle
             );
         }
     }
 
-    private void drawMobPreview(DrawContext context, MinecraftClient client, MobEntry entry, int left, int rowY) {
-        LivingEntity preview = getPreviewEntity(entry, client.world);
+    private void drawMobPreview(GuiGraphicsExtractor context, Minecraft client, MobEntry entry, int left, int rowY) {
+        LivingEntity preview = getPreviewEntity(entry, client.level);
         if (preview != null && !entry.renderFailed) {
             try {
                 drawFixedHeadEntity(context, preview, left, rowY, left + ENTITY_BOX, rowY + ENTITY_BOX, previewScale(preview));
                 return;
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException exception) {
                 entry.renderFailed = true;
+                LegendsAddon.LOGGER.warn("Could not render mob tracker preview for {}", entry.typeId, exception);
             }
         }
 
@@ -484,12 +488,12 @@ public class MobKillTracker extends HudWidget {
         drawBorder(context, fallbackX, fallbackY, FALLBACK_BOX, FALLBACK_BOX, 0x99FFFFFF);
 
         String initial = fallbackInitial(entry.name);
-        int textX = fallbackX + (FALLBACK_BOX - client.textRenderer.getWidth(initial)) / 2;
-        int textY = fallbackY + (FALLBACK_BOX - client.textRenderer.fontHeight) / 2 + 1;
-        context.drawText(client.textRenderer, initial, textX, textY, 0xFFFFFFFF, false);
+        int textX = fallbackX + (FALLBACK_BOX - client.font.width(initial)) / 2;
+        int textY = fallbackY + (FALLBACK_BOX - client.font.lineHeight) / 2 + 1;
+        context.text(client.font, initial, textX, textY, 0xFFFFFFFF, false);
     }
 
-    private LivingEntity getPreviewEntity(MobEntry entry, World world) {
+    private LivingEntity getPreviewEntity(MobEntry entry, Level world) {
         if (world == null || entry == null || entry.typeId == null || entry.typeId.isBlank()) {
             return null;
         }
@@ -498,27 +502,25 @@ public class MobKillTracker extends HudWidget {
             return entry.previewEntity;
         }
 
-        EntityType<?> type = EntityType.get(entry.typeId).orElse(null);
-        if (type == null) {
-            Identifier id = Identifier.tryParse(entry.typeId);
-            if (id != null) {
-                type = EntityType.get(id.toString()).orElse(null);
-            }
-        }
+        Identifier id = Identifier.tryParse(entry.typeId);
+        EntityType<?> type = id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
         if (type == null) {
             return null;
         }
 
-        Entity entity = type.create(world, SpawnReason.COMMAND);
+        // The preview stays in the UI, so world spawn restrictions do not apply.
+        Entity entity = type.create(world, new EntitySpawnRequest(EntitySpawnReason.COMMAND, true));
         if (!(entity instanceof LivingEntity living)) {
             return null;
         }
 
-        living.setYaw(25f);
-        living.setPitch(0f);
-        living.bodyYaw = 25f;
-        living.headYaw = 25f;
-        living.setCustomName(Text.literal(entry.name == null ? "" : entry.name));
+        // Render-state extraction reads the ID before this client-only entity ever joins a world.
+        living.setId(nextPreviewEntityId--);
+        living.setYRot(25f);
+        living.setXRot(0f);
+        living.yBodyRot = 25f;
+        living.yHeadRot = 25f;
+        living.setCustomName(Component.literal(entry.name == null ? "" : entry.name));
         applyEquipment(living, entry.equipment);
         entry.previewEntity = living;
         return living;
@@ -533,12 +535,12 @@ public class MobKillTracker extends HudWidget {
                     continue;
                 }
 
-                Item item = Registries.ITEM.get(itemId);
+                Item item = BuiltInRegistries.ITEM.getValue(itemId);
                 ItemStack stack = snapshot.stack != null && !snapshot.stack.isEmpty()
                         ? snapshot.stack.copyWithCount(1)
                         : new ItemStack(item);
                 if (!stack.isEmpty()) {
-                    entity.equipStack(slot, stack);
+                    entity.setItemSlot(slot, stack);
                 }
             } catch (RuntimeException ignored) {
             }
@@ -546,18 +548,18 @@ public class MobKillTracker extends HudWidget {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private void drawFixedHeadEntity(DrawContext context, LivingEntity entity, int x1, int y1, int x2, int y2, int size) {
-        EntityRenderer renderer = MinecraftClient.getInstance().getEntityRenderDispatcher().getRenderer(entity);
-        EntityRenderState state = renderer.getAndUpdateRenderState(entity, 1f);
-        state.light = 15728880;
+    private void drawFixedHeadEntity(GuiGraphicsExtractor context, LivingEntity entity, int x1, int y1, int x2, int y2, int size) {
+        EntityRenderer renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+        EntityRenderState state = renderer.createRenderState(entity, 1f);
+        state.lightCoords = 15728880;
         state.shadowPieces.clear();
         state.outlineColor = 0;
 
         if (state instanceof LivingEntityRenderState livingState) {
-            livingState.bodyYaw = PREVIEW_BODY_YAW;
-            livingState.relativeHeadYaw = 0f;
-            livingState.pitch = 0f;
-            livingState.baseScale = 1f;
+            livingState.bodyRot = PREVIEW_BODY_YAW;
+            livingState.yRot = 0f;
+            livingState.xRot = 0f;
+            livingState.scale = 1f;
         }
 
         float slantRadians = PREVIEW_RENDER_X_SLANT * ((float) Math.PI / 180f);
@@ -566,20 +568,20 @@ public class MobKillTracker extends HudWidget {
                 .rotateX(slantRadians);
         Quaternionf overrideRotation = new Quaternionf()
                 .rotateX(slantRadians);
-        Vector3f translation = new Vector3f(0f, state.height / 2f, 0f);
+        Vector3f translation = new Vector3f(0f, state.boundingBoxHeight / 2f, 0f);
 
-        context.addEntity(state, size, translation, rotation, overrideRotation, x1, y1, x2, y2);
+        context.entity(state, size, translation, rotation, overrideRotation, x1, y1, x2, y2);
     }
 
     private int previewScale(LivingEntity entity) {
-        float largest = Math.max(entity.getWidth(), entity.getHeight());
+        float largest = Math.max(entity.getBbWidth(), entity.getBbHeight());
         return Math.max(7, Math.min(19, Math.round(PREVIEW_TARGET_PIXELS / Math.max(1f, largest))));
     }
 
     @Override
     public double getWidth() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        return getRowsWidth(client.textRenderer, entries.isEmpty() ? placeholderRows() : entries);
+        Minecraft client = Minecraft.getInstance();
+        return getRowsWidth(client.font, entries.isEmpty() ? placeholderRows() : entries);
     }
 
     @Override
@@ -744,10 +746,10 @@ public class MobKillTracker extends HudWidget {
         );
     }
 
-    private int getRowsWidth(TextRenderer textRenderer, List<MobEntry> rows) {
+    private int getRowsWidth(Font textRenderer, List<MobEntry> rows) {
         int maxTextWidth = 0;
         for (MobEntry entry : rows) {
-            maxTextWidth = Math.max(maxTextWidth, textRenderer.getWidth("x" + Math.max(0, entry.count) + " kills"));
+            maxTextWidth = Math.max(maxTextWidth, textRenderer.width("x" + Math.max(0, entry.count) + " kills"));
         }
         return ENTITY_BOX + TEXT_GAP + maxTextWidth;
     }
@@ -862,23 +864,23 @@ public class MobKillTracker extends HudWidget {
         WidgetConfigManager.setObjectList(getName(), key, filters, true);
     }
 
-    private MobEntity findAimedMob(MinecraftClient client) {
-        Vec3d start = client.player.getEyePos();
-        Vec3d end = start.add(client.player.getRotationVec(1f).normalize().multiply(AIM_RANGE));
+    private Mob findAimedMob(Minecraft client) {
+        Vec3 start = client.player.getEyePosition();
+        Vec3 end = start.add(client.player.getViewVector(1f).normalize().scale(AIM_RANGE));
 
-        MobEntity closest = null;
+        Mob closest = null;
         double closestDistanceSq = AIM_RANGE * AIM_RANGE;
-        for (Entity entity : client.world.getEntities()) {
-            if (!(entity instanceof MobEntity mob) || !mob.isAlive()) {
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (!(entity instanceof Mob mob) || !mob.isAlive()) {
                 continue;
             }
 
-            var hit = mob.getBoundingBox().expand(0.35d).raycast(start, end);
+            var hit = mob.getBoundingBox().inflate(0.35d).clip(start, end);
             if (hit.isEmpty()) {
                 continue;
             }
 
-            double distanceSq = start.squaredDistanceTo(hit.get());
+            double distanceSq = start.distanceToSqr(hit.get());
             if (distanceSq < closestDistanceSq) {
                 closestDistanceSq = distanceSq;
                 closest = mob;
@@ -887,15 +889,15 @@ public class MobKillTracker extends HudWidget {
         return closest;
     }
 
-    private MobEntity findNearestMobToProjectile(MinecraftClient client, ProjectileEntity projectile) {
-        MobEntity closest = null;
+    private Mob findNearestMobToProjectile(Minecraft client, Projectile projectile) {
+        Mob closest = null;
         double closestDistanceSq = PROJECTILE_TARGET_DISTANCE_SQ;
-        for (Entity entity : client.world.getEntities()) {
-            if (!(entity instanceof MobEntity mob) || !mob.isAlive()) {
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (!(entity instanceof Mob mob) || !mob.isAlive()) {
                 continue;
             }
 
-            double distanceSq = mob.getBoundingBox().expand(0.6d).squaredMagnitude(projectile.getEntityPos());
+            double distanceSq = mob.getBoundingBox().inflate(0.6d).distanceToSqr(projectile.position());
             if (distanceSq < closestDistanceSq) {
                 closestDistanceSq = distanceSq;
                 closest = mob;
@@ -904,9 +906,9 @@ public class MobKillTracker extends HudWidget {
         return closest;
     }
 
-    private boolean isPlayerProjectileCandidate(ProjectileEntity projectile, PlayerEntity player, long nowTick) {
+    private boolean isPlayerProjectileCandidate(Projectile projectile, Player player, long nowTick) {
         Entity owner = projectile.getOwner();
-        if (owner != null && owner.getUuid().equals(player.getUuid())) {
+        if (owner != null && owner.getUUID().equals(player.getUUID())) {
             possiblePlayerProjectiles.put(projectile.getId(), nowTick);
             return true;
         }
@@ -917,26 +919,26 @@ public class MobKillTracker extends HudWidget {
         }
 
         if (!isInRecentMagicActionWindow(nowTick)
-                || projectile.age > MAGIC_ACTION_WINDOW_TICKS
-                || projectile.squaredDistanceTo(player) > PROJECTILE_SPAWN_DISTANCE_SQ) {
+                || projectile.tickCount > MAGIC_ACTION_WINDOW_TICKS
+                || projectile.distanceToSqr(player) > PROJECTILE_SPAWN_DISTANCE_SQ) {
             return false;
         }
 
-        Vec3d velocity = projectile.getVelocity();
-        Vec3d look = player.getRotationVec(1f).normalize();
-        Vec3d toProjectile = projectile.getEntityPos().subtract(player.getEyePos()).normalize();
-        boolean plausible = velocity.lengthSquared() < 0.001d
-                || look.dotProduct(velocity.normalize()) > 0.35d
-                || look.dotProduct(toProjectile) > 0.15d;
+        Vec3 velocity = projectile.getDeltaMovement();
+        Vec3 look = player.getViewVector(1f).normalize();
+        Vec3 toProjectile = projectile.position().subtract(player.getEyePosition()).normalize();
+        boolean plausible = velocity.lengthSqr() < 0.001d
+                || look.dot(velocity.normalize()) > 0.35d
+                || look.dot(toProjectile) > 0.15d;
         if (plausible) {
             possiblePlayerProjectiles.put(projectile.getId(), nowTick);
         }
         return plausible;
     }
 
-    private boolean isOtherPlayerProjectileCandidate(ProjectileEntity projectile, MinecraftClient client, long nowTick) {
+    private boolean isOtherPlayerProjectileCandidate(Projectile projectile, Minecraft client, long nowTick) {
         Entity owner = projectile.getOwner();
-        if (owner instanceof PlayerEntity player && !player.getUuid().equals(client.player.getUuid())) {
+        if (owner instanceof Player player && !player.getUUID().equals(client.player.getUUID())) {
             possibleOtherPlayerProjectiles.put(projectile.getId(), nowTick);
             return true;
         }
@@ -946,36 +948,36 @@ public class MobKillTracker extends HudWidget {
             return true;
         }
 
-        if (projectile.age > MAGIC_ACTION_WINDOW_TICKS) {
+        if (projectile.tickCount > MAGIC_ACTION_WINDOW_TICKS) {
             return false;
         }
 
-        PlayerEntity nearbyOtherPlayer = findNearbyOtherPlayerForProjectile(projectile, client);
+        Player nearbyOtherPlayer = findNearbyOtherPlayerForProjectile(projectile, client);
         if (nearbyOtherPlayer == null) {
             return false;
         }
 
-        Vec3d velocity = projectile.getVelocity();
-        Vec3d look = nearbyOtherPlayer.getRotationVec(1f).normalize();
-        Vec3d toProjectile = projectile.getEntityPos().subtract(nearbyOtherPlayer.getEyePos()).normalize();
-        boolean plausible = velocity.lengthSquared() < 0.001d
-                || look.dotProduct(velocity.normalize()) > 0.35d
-                || look.dotProduct(toProjectile) > 0.15d;
+        Vec3 velocity = projectile.getDeltaMovement();
+        Vec3 look = nearbyOtherPlayer.getViewVector(1f).normalize();
+        Vec3 toProjectile = projectile.position().subtract(nearbyOtherPlayer.getEyePosition()).normalize();
+        boolean plausible = velocity.lengthSqr() < 0.001d
+                || look.dot(velocity.normalize()) > 0.35d
+                || look.dot(toProjectile) > 0.15d;
         if (plausible) {
             possibleOtherPlayerProjectiles.put(projectile.getId(), nowTick);
         }
         return plausible;
     }
 
-    private PlayerEntity findNearbyOtherPlayerForProjectile(ProjectileEntity projectile, MinecraftClient client) {
-        PlayerEntity closest = null;
+    private Player findNearbyOtherPlayerForProjectile(Projectile projectile, Minecraft client) {
+        Player closest = null;
         double closestDistanceSq = PROJECTILE_SPAWN_DISTANCE_SQ;
-        for (PlayerEntity player : client.world.getPlayers()) {
-            if (player.getUuid().equals(client.player.getUuid())) {
+        for (Player player : client.level.players()) {
+            if (player.getUUID().equals(client.player.getUUID())) {
                 continue;
             }
 
-            double distanceSq = projectile.squaredDistanceTo(player);
+            double distanceSq = projectile.distanceToSqr(player);
             if (distanceSq < closestDistanceSq) {
                 closestDistanceSq = distanceSq;
                 closest = player;
@@ -989,14 +991,14 @@ public class MobKillTracker extends HudWidget {
         return blockedTick != null && nowTick - blockedTick <= OTHER_PROJECTILE_BLOCK_TICKS;
     }
 
-    private boolean hasCompetingOtherPlayer(MinecraftClient client, LivingEntity mob) {
-        double selfDistanceSq = mob.squaredDistanceTo(client.player);
-        for (PlayerEntity player : client.world.getPlayers()) {
-            if (player.getUuid().equals(client.player.getUuid())) {
+    private boolean hasCompetingOtherPlayer(Minecraft client, LivingEntity mob) {
+        double selfDistanceSq = mob.distanceToSqr(client.player);
+        for (Player player : client.level.players()) {
+            if (player.getUUID().equals(client.player.getUUID())) {
                 continue;
             }
 
-            double otherDistanceSq = mob.squaredDistanceTo(player);
+            double otherDistanceSq = mob.distanceToSqr(player);
             if (otherDistanceSq <= OTHER_PLAYER_CONTEST_RADIUS_SQ && otherDistanceSq <= selfDistanceSq * 1.35d) {
                 return true;
             }
@@ -1008,8 +1010,8 @@ public class MobKillTracker extends HudWidget {
         return nowTick - lastMagicActionTick <= MAGIC_ACTION_WINDOW_TICKS;
     }
 
-    private static boolean isHoldingItem(PlayerEntity player) {
-        return !player.getMainHandStack().isEmpty() || !player.getOffHandStack().isEmpty();
+    private static boolean isHoldingItem(Player player) {
+        return !player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty();
     }
 
     private static List<MobEntry> placeholderRows() {
@@ -1033,7 +1035,7 @@ public class MobKillTracker extends HudWidget {
     }
 
     private static MobSnapshot snapshotMob(LivingEntity entity) {
-        String typeId = EntityType.getId(entity.getType()).toString();
+        String typeId = EntityType.getKey(entity.getType()).toString();
         String displayName = entity.getDisplayName().getString();
         return new MobSnapshot(typeId, displayName, snapshotEquipment(entity));
     }
@@ -1042,15 +1044,15 @@ public class MobKillTracker extends HudWidget {
         List<EquipmentSnapshot> equipment = new ArrayList<>();
         for (EquipmentSlot slot : FINGERPRINT_EQUIPMENT_SLOTS) {
             try {
-                ItemStack stack = entity.getEquippedStack(slot);
+                ItemStack stack = entity.getItemBySlot(slot);
                 if (stack.isEmpty()) {
                     continue;
                 }
 
                 equipment.add(new EquipmentSnapshot(
                         slot.getName(),
-                        Registries.ITEM.getId(stack.getItem()).toString(),
-                        stack.getName().getString(),
+                        BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                        stack.getHoverName().getString(),
                         componentFingerprint(stack),
                         stack.copyWithCount(1)
                 ));
@@ -1098,16 +1100,16 @@ public class MobKillTracker extends HudWidget {
 
     private static String componentFingerprint(ItemStack stack) {
         try {
-            return stack.getComponentChanges()
-                    .withRemovedIf(MobKillTracker::isIgnoredEquipmentComponent)
+            return stack.getComponentsPatch()
+                    .forget(MobKillTracker::isIgnoredEquipmentComponent)
                     .toString();
         } catch (RuntimeException ignored) {
             return stack.getComponents().toString();
         }
     }
 
-    private static boolean isIgnoredEquipmentComponent(ComponentType<?> type) {
-        return type == DataComponentTypes.DAMAGE;
+    private static boolean isIgnoredEquipmentComponent(DataComponentType<?> type) {
+        return type == DataComponents.DAMAGE;
     }
 
     private static String normalizeKeyPart(String value) {

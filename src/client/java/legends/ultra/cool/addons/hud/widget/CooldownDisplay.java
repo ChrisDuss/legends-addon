@@ -5,17 +5,16 @@ import legends.ultra.cool.addons.hud.HudEditorScreen;
 import legends.ultra.cool.addons.hud.HudWidget;
 import legends.ultra.cool.addons.mixin.client.ItemCooldownEntryAccessor;
 import legends.ultra.cool.addons.mixin.client.ItemCooldownManagerAccessor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.player.ItemCooldownManager;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemCooldowns;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,7 +47,7 @@ public class CooldownDisplay extends HudWidget {
         instance = this;
     }
 
-    public static boolean captureChatMessage(Text message, boolean serverMessage) {
+    public static boolean captureChatMessage(Component message, boolean serverMessage) {
         if (instance == null || message == null || !instance.isEnabled()) {
             return false;
         }
@@ -56,7 +55,7 @@ public class CooldownDisplay extends HudWidget {
     }
 
     public void tick() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
             knownCooldowns.clear();
             activeCustomCooldowns.clear();
@@ -89,12 +88,12 @@ public class CooldownDisplay extends HudWidget {
     }
 
     @Override
-    public void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        boolean editorPreview = client.currentScreen instanceof HudEditorScreen;
+    public void render(GuiGraphicsExtractor context) {
+        Minecraft client = Minecraft.getInstance();
+        boolean editorPreview = client.gui.screen() instanceof HudEditorScreen;
         if (client.player == null && !editorPreview) return;
 
-        TextRenderer textRenderer = client.textRenderer;
+        Font textRenderer = client.font;
         List<CooldownRow> rows = getCooldownRows(client);
         if (rows.isEmpty() && !editorPreview) return;
 
@@ -137,12 +136,12 @@ public class CooldownDisplay extends HudWidget {
             String time = formatSeconds(row.remainingTicks() / 20.0f);
             String rowText = row.displayLabel().isBlank() ? time : row.displayLabel() + " " + time;
 
-            context.drawItem(row.stack(), left, rowY);
-            context.drawText(
+            context.item(row.stack(), left, rowY);
+            context.text(
                     textRenderer,
                     rowText,
                     left + ITEM_SIZE + TEXT_GAP,
-                    rowY + (ITEM_SIZE - textRenderer.fontHeight) / 2,
+                    rowY + (ITEM_SIZE - textRenderer.lineHeight) / 2,
                     textColor,
                     !bgToggle
             );
@@ -151,19 +150,19 @@ public class CooldownDisplay extends HudWidget {
 
     @Override
     public double getWidth() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
-            return getPlaceholderWidth(client.textRenderer);
+            return getPlaceholderWidth(client.font);
         }
 
         List<CooldownRow> rows = getCooldownRows(client);
-        int width = rows.isEmpty() ? getPlaceholderWidth(client.textRenderer) : getRowsWidth(client.textRenderer, rows);
+        int width = rows.isEmpty() ? getPlaceholderWidth(client.font) : getRowsWidth(client.font, rows);
         return width;
     }
 
     @Override
     public double getHeight() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client.player == null) return ITEM_SIZE;
 
         List<CooldownRow> rows = getCooldownRows(client);
@@ -318,10 +317,10 @@ public class CooldownDisplay extends HudWidget {
         );
     }
 
-    private List<CooldownRow> getCooldownRows(MinecraftClient client) {
+    private List<CooldownRow> getCooldownRows(Minecraft client) {
         if (client.player == null) return List.of();
 
-        ItemCooldownManager cooldowns = client.player.getItemCooldownManager();
+        ItemCooldowns cooldowns = client.player.getCooldowns();
         ItemCooldownManagerAccessor cooldownAccessor = (ItemCooldownManagerAccessor) cooldowns;
         Map<Identifier, ?> entries = cooldownAccessor.legends$getEntries();
 
@@ -340,18 +339,18 @@ public class CooldownDisplay extends HudWidget {
         List<CooldownRow> rows = new ArrayList<>();
         Set<Identifier> seen = new HashSet<>();
 
-        for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
-            ItemStack stack = client.player.getInventory().getStack(slot);
+        for (int slot = 0; slot < client.player.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = client.player.getInventory().getItem(slot);
             if (stack.isEmpty()) continue;
 
-            Identifier group = cooldowns.getGroup(stack);
+            Identifier group = cooldowns.getCooldownGroup(stack);
             CooldownTiming timing = active.get(group);
             if (timing != null && seen.add(group)) {
                 rows.add(new CooldownRow(
                         "item:" + group,
                         stack.copyWithCount(1),
                         "",
-                        stack.getName().getString(),
+                        stack.getHoverName().getString(),
                         timing.startTick(),
                         timing.totalTicks(),
                         timing.remainingTicks()
@@ -369,7 +368,7 @@ public class CooldownDisplay extends HudWidget {
                         "item:" + entry.getKey(),
                         stack,
                         "",
-                        stack.getName().getString(),
+                        stack.getHoverName().getString(),
                         timing.startTick(),
                         timing.totalTicks(),
                         timing.remainingTicks()
@@ -377,7 +376,7 @@ public class CooldownDisplay extends HudWidget {
             }
         }
 
-        long customNow = client.inGameHud.getTicks();
+        long customNow = client.gui.hud.getGuiTicks();
         Iterator<Map.Entry<String, ActiveCustomCooldown>> iterator = activeCustomCooldowns.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<String, ActiveCustomCooldown> activeEntry = iterator.next();
@@ -404,17 +403,17 @@ public class CooldownDisplay extends HudWidget {
     }
 
     private static ItemStack stackFromCooldownGroup(Identifier group) {
-        Item item = Registries.ITEM.get(group);
+        Item item = BuiltInRegistries.ITEM.getValue(group);
         if (item == Items.AIR) return ItemStack.EMPTY;
         return new ItemStack(item);
     }
 
-    private static int getRowsWidth(TextRenderer textRenderer, List<CooldownRow> rows) {
+    private static int getRowsWidth(Font textRenderer, List<CooldownRow> rows) {
         int maxTextWidth = 0;
         for (CooldownRow row : rows) {
             String time = formatSeconds(row.remainingTicks() / 20.0f);
             String rowText = row.displayLabel().isBlank() ? time : row.displayLabel() + " " + time;
-            maxTextWidth = Math.max(maxTextWidth, textRenderer.getWidth(rowText));
+            maxTextWidth = Math.max(maxTextWidth, textRenderer.width(rowText));
         }
         return ITEM_SIZE + TEXT_GAP + maxTextWidth;
     }
@@ -423,8 +422,8 @@ public class CooldownDisplay extends HudWidget {
         return rows.size() * ITEM_SIZE + Math.max(0, rows.size() - 1) * ROW_GAP;
     }
 
-    private static int getPlaceholderWidth(TextRenderer textRenderer) {
-        return ITEM_SIZE + TEXT_GAP + textRenderer.getWidth("0.0s");
+    private static int getPlaceholderWidth(Font textRenderer) {
+        return ITEM_SIZE + TEXT_GAP + textRenderer.width("0.0s");
     }
 
     private boolean usesDecoratedBounds() {
@@ -456,19 +455,19 @@ public class CooldownDisplay extends HudWidget {
         );
     }
 
-    private static void showReadyTitle(MinecraftClient client, List<String> finishedNames) {
+    private static void showReadyTitle(Minecraft client, List<String> finishedNames) {
         String title = finishedNames.size() == 1
                 ? finishedNames.get(0) + " Ready"
                 : finishedNames.size() + " Cooldowns Ready";
 
-        client.inGameHud.setTitleTicks(5, 25, 5);
-        client.inGameHud.setSubtitle(Text.empty());
-        client.inGameHud.setTitle(Text.literal(title));
+        client.gui.hud.setTimes(5, 25, 5);
+        client.gui.hud.setSubtitle(Component.empty());
+        client.gui.hud.setTitle(Component.literal(title));
     }
 
-    private static void drawPlaceholder(DrawContext context, TextRenderer textRenderer, int x, int y, int color, boolean shadow) {
-        context.drawItem(new ItemStack(Items.CLOCK), x, y);
-        context.drawText(textRenderer, "0.0s", x + ITEM_SIZE + TEXT_GAP, y + (ITEM_SIZE - textRenderer.fontHeight) / 2 + 1, color, shadow);
+    private static void drawPlaceholder(GuiGraphicsExtractor context, Font textRenderer, int x, int y, int color, boolean shadow) {
+        context.item(new ItemStack(Items.CLOCK), x, y);
+        context.text(textRenderer, "0.0s", x + ITEM_SIZE + TEXT_GAP, y + (ITEM_SIZE - textRenderer.lineHeight) / 2 + 1, color, shadow);
     }
 
     private static String formatSeconds(float seconds) {
@@ -481,7 +480,7 @@ public class CooldownDisplay extends HudWidget {
             return false;
         }
 
-        long now = MinecraftClient.getInstance().inGameHud.getTicks();
+        long now = Minecraft.getInstance().gui.hud.getGuiTicks();
         boolean triggered = false;
         for (CustomCooldown cooldown : getCustomCooldowns()) {
             if (!matches(cooldown, normalizedMessage, serverMessage)) {

@@ -1,6 +1,6 @@
 package legends.ultra.cool.addons.util;
 
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.Mth;
 
 public final class ColorUtil {
     private ColorUtil() {}
@@ -64,9 +64,9 @@ public final class ColorUtil {
             default -> { rf = v; gf = p; bf = q; }
         }
 
-        int r = MathHelper.clamp((int)(rf * 255f + 0.5f), 0, 255);
-        int g = MathHelper.clamp((int)(gf * 255f + 0.5f), 0, 255);
-        int b = MathHelper.clamp((int)(bf * 255f + 0.5f), 0, 255);
+        int r = Mth.clamp((int)(rf * 255f + 0.5f), 0, 255);
+        int g = Mth.clamp((int)(gf * 255f + 0.5f), 0, 255);
+        int b = Mth.clamp((int)(bf * 255f + 0.5f), 0, 255);
 
         return (r << 16) | (g << 8) | b;
     }

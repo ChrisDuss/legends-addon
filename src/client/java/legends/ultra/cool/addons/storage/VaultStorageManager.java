@@ -14,30 +14,29 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.component.ComponentType;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.component.type.LoreComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtElement;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.StringNbtReader;
-import net.minecraft.registry.RegistryEntryLookup;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
-
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -54,7 +53,7 @@ import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 public final class VaultStorageManager {
     private static final String STORAGE_MENU_TITLE = "storage menu";
@@ -82,8 +81,8 @@ public final class VaultStorageManager {
     private static final Map<Integer, String> CUSTOM_NAMES = new TreeMap<>();
     private static final Map<Integer, PersistedVaultSnapshot> PERSISTED_SNAPSHOTS = new TreeMap<>();
     private static final Map<Integer, VaultMenuEntry> VAULT_MENU_ENTRIES = new TreeMap<>();
-    private static final Map<HandledScreen<?>, VaultBrowserScreen> BROWSER_OVERLAYS = new WeakHashMap<>();
-    private static final java.util.Set<net.minecraft.client.gui.screen.Screen> BROWSER_EVENT_SCREENS =
+    private static final Map<AbstractContainerScreen<?>, VaultBrowserScreen> BROWSER_OVERLAYS = new WeakHashMap<>();
+    private static final java.util.Set<net.minecraft.client.gui.screens.Screen> BROWSER_EVENT_SCREENS =
             Collections.newSetFromMap(new WeakHashMap<>());
 
     private static boolean loadingAll;
@@ -113,7 +112,7 @@ public final class VaultStorageManager {
     public static void init() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(literal("pvmenu").executes(context -> {
-                    MinecraftClient client = context.getSource().getClient();
+                    Minecraft client = context.getSource().getClient();
                     if (!VaultBrowserWidget.isEnabledGlobal()) {
                         sendStatusMessage(client, "Vault Browser widget is disabled in the HUD editor.");
                         return 0;
@@ -124,7 +123,7 @@ public final class VaultStorageManager {
                 })));
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (!(screen instanceof HandledScreen<?> handledScreen)) {
+            if (!(screen instanceof AbstractContainerScreen<?> handledScreen)) {
                 return;
             }
 
@@ -148,7 +147,7 @@ public final class VaultStorageManager {
         });
     }
 
-    public static void tick(MinecraftClient client) {
+    public static void tick(Minecraft client) {
         ensureRangeSettingsLoaded();
         ensureSnapshotsLoaded(client);
 
@@ -167,7 +166,7 @@ public final class VaultStorageManager {
         }
 
         if (browserOpenRequested) {
-            if (client.currentScreen instanceof ChatScreen) {
+            if (client.gui.screen() instanceof ChatScreen) {
                 return;
             }
 
@@ -179,7 +178,7 @@ public final class VaultStorageManager {
             }
         }
 
-        HandledScreen<?> handledScreen = client.currentScreen instanceof HandledScreen<?> hs ? hs : null;
+        AbstractContainerScreen<?> handledScreen = client.gui.screen() instanceof AbstractContainerScreen<?> hs ? hs : null;
         processStorageMenu(handledScreen);
         processVisibleVaultScreen(client, handledScreen);
 
@@ -217,7 +216,7 @@ public final class VaultStorageManager {
             nextVaultToLoad = failedVault;
             lastStatus = "Stopped at vault " + failedVault + ".";
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("[LegendsAddon] Stopped at vault " + failedVault + "."), false);
+                client.player.sendSystemMessage(Component.literal("[LegendsAddon] Stopped at vault " + failedVault + "."));
             }
             if (shouldAutoOpenBrowserAfterLoad()) {
                 openBrowser(client);
@@ -280,18 +279,18 @@ public final class VaultStorageManager {
         ensureRangeSettingsLoaded();
         SNAPSHOTS.entrySet().removeIf(entry -> isWithinSelectedRange(entry.getKey()));
         persistedSnapshotsHydrated = true;
-        saveSnapshots(MinecraftClient.getInstance());
+        saveSnapshots(Minecraft.getInstance());
         lastStatus = "Cleared range " + getRangeLabel() + ".";
     }
 
-    public static List<Text> getLoreLines(ItemStack stack) {
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+    public static List<Component> getLoreLines(ItemStack stack) {
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) {
             return List.of();
         }
 
         return lore.lines().stream()
-                .map(line -> (Text) line.copy())
+                .map(line -> (Component) line.copy())
                 .toList();
     }
 
@@ -381,50 +380,50 @@ public final class VaultStorageManager {
         saveCustomNames();
     }
 
-    public static void openBrowser(MinecraftClient client) {
+    public static void openBrowser(Minecraft client) {
         if (client == null
                 || client.player == null
-                || client.getNetworkHandler() == null
+                || client.getConnection() == null
                 || !VaultBrowserWidget.isEnabledGlobal()) {
             return;
         }
 
         ensureSnapshotsLoaded(client);
-        if (client.currentScreen instanceof HandledScreen<?> handledScreen && isStorageMenuScreen(handledScreen)) {
+        if (client.gui.screen() instanceof AbstractContainerScreen<?> handledScreen && isStorageMenuScreen(handledScreen)) {
             openBrowserOverlay(client, handledScreen);
             return;
         }
 
         browserOverlayRequested = true;
         lastStatus = "Opening Storage Menu...";
-        client.getNetworkHandler().sendChatCommand("ec");
+        client.getConnection().sendCommand("ec");
     }
 
-    public static void openStorageMenu(MinecraftClient client) {
+    public static void openStorageMenu(Minecraft client) {
         if (client == null
                 || client.player == null
-                || client.getNetworkHandler() == null
+                || client.getConnection() == null
                 || !VaultBrowserWidget.isEnabledGlobal()) {
             return;
         }
 
         browserOverlayRequested = false;
         lastStatus = "Opening Storage Menu...";
-        client.getNetworkHandler().sendChatCommand("ec");
+        client.getConnection().sendCommand("ec");
     }
 
-    public static boolean reloadCurrentRange(MinecraftClient client) {
-        if (client == null || client.player == null || client.getNetworkHandler() == null || !VaultBrowserWidget.isEnabledGlobal()) {
+    public static boolean reloadCurrentRange(Minecraft client) {
+        if (client == null || client.player == null || client.getConnection() == null || !VaultBrowserWidget.isEnabledGlobal()) {
             return false;
         }
 
-        client.setScreen(null);
+        client.gui.setScreen(null);
         startLoadAll(client);
         return true;
     }
 
-    public static boolean openVault(MinecraftClient client, int vaultNumber) {
-        if (client == null || client.player == null || client.getNetworkHandler() == null || vaultNumber < 1 || !VaultBrowserWidget.isEnabledGlobal()) {
+    public static boolean openVault(Minecraft client, int vaultNumber) {
+        if (client == null || client.player == null || client.getConnection() == null || vaultNumber < 1 || !VaultBrowserWidget.isEnabledGlobal()) {
             return false;
         }
 
@@ -434,8 +433,8 @@ public final class VaultStorageManager {
 
         lastStatus = "Opening vault " + vaultNumber + "...";
         resetTrackedVault();
-        client.setScreen(null);
-        client.getNetworkHandler().sendChatCommand("pv " + vaultNumber);
+        client.gui.setScreen(null);
+        client.getConnection().sendCommand("pv " + vaultNumber);
         return true;
     }
 
@@ -448,20 +447,20 @@ public final class VaultStorageManager {
             return true;
         }
 
-        return screen instanceof HandledScreen<?> handledScreen && (isStorageMenuScreen(handledScreen));
+        return screen instanceof AbstractContainerScreen<?> handledScreen && (isStorageMenuScreen(handledScreen));
     }
 
     public static boolean clickStorageMenuVault(
-            MinecraftClient client,
-            HandledScreen<?> storageMenuScreen,
+            Minecraft client,
+            AbstractContainerScreen<?> storageMenuScreen,
             int vaultNumber
     ) {
         if (client == null
                 || client.player == null
-                || client.interactionManager == null
+                || client.gameMode == null
                 || vaultNumber < 1
                 || storageMenuScreen == null
-                || client.currentScreen != storageMenuScreen
+                || client.gui.screen() != storageMenuScreen
                 || !isStorageMenuScreen(storageMenuScreen)
                 || !VaultBrowserWidget.isEnabledGlobal()) {
             return false;
@@ -474,24 +473,24 @@ public final class VaultStorageManager {
             return false;
         }
 
-        client.interactionManager.clickSlot(
-                storageMenuScreen.getScreenHandler().syncId,
-                targetSlot.id,
+        client.gameMode.handleContainerInput(
+                storageMenuScreen.getMenu().containerId,
+                targetSlot.index,
                 0,
-                SlotActionType.PICKUP,
+                ContainerInput.PICKUP,
                 client.player
         );
         lastStatus = "Clicked vault " + vaultNumber + " in the Storage Menu.";
         return true;
     }
 
-    public static void closeBrowserOverlay(HandledScreen<?> storageMenuScreen) {
+    public static void closeBrowserOverlay(AbstractContainerScreen<?> storageMenuScreen) {
         if (storageMenuScreen != null) {
             BROWSER_OVERLAYS.remove(storageMenuScreen);
         }
     }
 
-    public static boolean hasBrowserOverlay(HandledScreen<?> handledScreen) {
+    public static boolean hasBrowserOverlay(AbstractContainerScreen<?> handledScreen) {
         return handledScreen != null && BROWSER_OVERLAYS.containsKey(handledScreen);
     }
 
@@ -515,73 +514,73 @@ public final class VaultStorageManager {
         return VaultBrowserWidget.shouldAlwaysShowVaultNumber();
     }
 
-    private static void addStorageMenuButtons(net.minecraft.client.gui.screen.Screen screen, HandledScreen<?> handledScreen) {
+    private static void addStorageMenuButtons(net.minecraft.client.gui.screens.Screen screen, AbstractContainerScreen<?> handledScreen) {
         HandledScreenAccessor accessor = (HandledScreenAccessor) handledScreen;
         int x = accessor.legends$getX();
         int y = accessor.legends$getY() - 24;
         int width = accessor.legends$getBackgroundWidth();
 
-        ButtonWidget profileLabelButton = ButtonWidget.builder(Text.literal("Profile " + getSelectedProfile()), button -> {
+        Button profileLabelButton = Button.builder(Component.literal("Profile " + getSelectedProfile()), button -> {
                 })
-                .dimensions(x, y - 24, width/2 - 2, 20)
+                .bounds(x, y - 24, width/2 - 2, 20)
                 .build();
         profileLabelButton.active = false;
 
-        ButtonWidget rangeLabelButton = ButtonWidget.builder(Text.literal(getRangeLabel()), button -> {
+        Button rangeLabelButton = Button.builder(Component.literal(getRangeLabel()), button -> {
                 })
-                .dimensions(x + width - 20 - 36 - 5, y - 24, 36, 20)
+                .bounds(x + width - 20 - 36 - 5, y - 24, 36, 20)
                 .build();
         rangeLabelButton.active = false;
 
-        Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Load All"), button -> {
+        Screens.getWidgets(screen).add(Button.builder(Component.literal("Load All"), button -> {
                     if (!loadingAll) {
-                        startLoadAll(Screens.getClient(screen));
+                        startLoadAll(Screens.getMinecraft(screen));
                     }
                 })
-                .dimensions(x, y, width/2 - 2, 20)
+                .bounds(x, y, width/2 - 2, 20)
                 .build());
 
-        Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("View Loaded"), button -> openBrowser(Screens.getClient(screen)))
-                .dimensions(x + width - (width/2 - 2), y, width/2 - 2, 20)
+        Screens.getWidgets(screen).add(Button.builder(Component.literal("View Loaded"), button -> openBrowser(Screens.getMinecraft(screen)))
+                .bounds(x + width - (width/2 - 2), y, width/2 - 2, 20)
                 .build());
 
-        Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("<"), button -> {
+        Screens.getWidgets(screen).add(Button.builder(Component.literal("<"), button -> {
                     if (selectPreviousProfile()) {
-                        rangeLabelButton.setMessage(Text.literal(getRangeLabel()));
-                        profileLabelButton.setMessage(Text.literal("Profile " + getSelectedProfile()));
+                        rangeLabelButton.setMessage(Component.literal(getRangeLabel()));
+                        profileLabelButton.setMessage(Component.literal("Profile " + getSelectedProfile()));
 
                     }
                 })
-                .dimensions(x + width - 40 - rangeLabelButton.getWidth() - 10, y - 24, 20, 20)
+                .bounds(x + width - 40 - rangeLabelButton.getWidth() - 10, y - 24, 20, 20)
                 .build());
 
-        Screens.getButtons(screen).add(rangeLabelButton);
-        Screens.getButtons(screen).add(profileLabelButton);
+        Screens.getWidgets(screen).add(rangeLabelButton);
+        Screens.getWidgets(screen).add(profileLabelButton);
 
-        Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal(">"), button -> {
+        Screens.getWidgets(screen).add(Button.builder(Component.literal(">"), button -> {
                     if (selectNextProfile()) {
-                        rangeLabelButton.setMessage(Text.literal(getRangeLabel()));
-                        profileLabelButton.setMessage(Text.literal("Profile " + getSelectedProfile()));
+                        rangeLabelButton.setMessage(Component.literal(getRangeLabel()));
+                        profileLabelButton.setMessage(Component.literal("Profile " + getSelectedProfile()));
                     }
                 })
-                .dimensions(x + width - 20, y - 24, 20, 20)
+                .bounds(x + width - 20, y - 24, 20, 20)
                 .build());
 
     }
 
-    private static void addVaultScreenButtons(net.minecraft.client.gui.screen.Screen screen, HandledScreen<?> handledScreen) {
+    private static void addVaultScreenButtons(net.minecraft.client.gui.screens.Screen screen, AbstractContainerScreen<?> handledScreen) {
         HandledScreenAccessor accessor = (HandledScreenAccessor) handledScreen;
         int x = accessor.legends$getX();
         int y = accessor.legends$getY() - 24;
         int width = accessor.legends$getBackgroundWidth();
 
-        Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("PV Menu"), button ->
-                        returnToBrowser(Screens.getClient(screen), handledScreen))
-                .dimensions(x, y, width, 20)
+        Screens.getWidgets(screen).add(Button.builder(Component.literal("PV Menu"), button ->
+                        returnToBrowser(Screens.getMinecraft(screen), handledScreen))
+                .bounds(x, y, width, 20)
                 .build());
     }
 
-    private static void renderStorageMenuStatus(HandledScreen<?> handledScreen, DrawContext context) {
+    private static void renderStorageMenuStatus(AbstractContainerScreen<?> handledScreen, GuiGraphicsExtractor context) {
         HandledScreenAccessor accessor = (HandledScreenAccessor) handledScreen;
         int x = accessor.legends$getX() + accessor.legends$getBackgroundWidth() + 6;
         int y = accessor.legends$getY() + 100;
@@ -589,18 +588,18 @@ public final class VaultStorageManager {
         int loadedCount = getSnapshots().size();
         int unlockedCount = countUnlockedVaultIcons(handledScreen);
 
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, Text.literal("Loaded: " + loadedCount), x, y, 0xB8E0B8);
+        context.text(Minecraft.getInstance().font, Component.literal("Loaded: " + loadedCount), x, y, 0xB8E0B8);
         if (unlockedCount > 0) {
-            context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, Text.literal("Shown: " + unlockedCount), x, y + 12, 0xD0D0D0);
+            context.text(Minecraft.getInstance().font, Component.literal("Shown: " + unlockedCount), x, y + 12, 0xD0D0D0);
         }
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, Text.literal("Profile: " + getSelectedProfile() + "/" + PROFILE_COUNT), x, y + 24, 0xD8C090);
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, Text.literal("Range: " + getRangeLabel()), x, y + 36, 0xD8C090);
-        context.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, Text.literal(lastStatus), x, y + 48, 0xE0C090);
+        context.text(Minecraft.getInstance().font, Component.literal("Profile: " + getSelectedProfile() + "/" + PROFILE_COUNT), x, y + 24, 0xD8C090);
+        context.text(Minecraft.getInstance().font, Component.literal("Range: " + getRangeLabel()), x, y + 36, 0xD8C090);
+        context.text(Minecraft.getInstance().font, Component.literal(lastStatus), x, y + 48, 0xE0C090);
     }
 
     private static void installStorageMenuOverlayEvents(
-            net.minecraft.client.gui.screen.Screen screen,
-            HandledScreen<?> handledScreen
+            net.minecraft.client.gui.screens.Screen screen,
+            AbstractContainerScreen<?> handledScreen
     ) {
         if (!BROWSER_EVENT_SCREENS.add(screen)) {
             VaultBrowserScreen overlay = BROWSER_OVERLAYS.get(handledScreen);
@@ -646,10 +645,10 @@ public final class VaultStorageManager {
                 BROWSER_OVERLAYS.get(handledScreen) == null
         );
 
-        ScreenEvents.afterRender(screen).register((scr, context, mouseX, mouseY, delta) -> {
+        ScreenEvents.afterExtract(screen).register((scr, context, mouseX, mouseY, delta) -> {
             VaultBrowserScreen overlay = BROWSER_OVERLAYS.get(handledScreen);
             if (overlay != null) {
-                overlay.render(context, mouseX, mouseY, delta);
+                overlay.extractRenderState(context, mouseX, mouseY, delta);
             } else {
                 renderStorageMenuStatus(handledScreen, context);
             }
@@ -661,7 +660,7 @@ public final class VaultStorageManager {
         });
     }
 
-    private static void openBrowserOverlay(MinecraftClient client, HandledScreen<?> handledScreen) {
+    private static void openBrowserOverlay(Minecraft client, AbstractContainerScreen<?> handledScreen) {
         if (client == null || handledScreen == null || !isStorageMenuScreen(handledScreen)) {
             return;
         }
@@ -673,19 +672,19 @@ public final class VaultStorageManager {
         BROWSER_OVERLAYS.put(handledScreen, overlay);
     }
 
-    private static void processStorageMenu(HandledScreen<?> handledScreen) {
+    private static void processStorageMenu(AbstractContainerScreen<?> handledScreen) {
         if (handledScreen != null && isStorageMenuScreen(handledScreen)) {
             refreshStorageMenuEntries(handledScreen);
         }
     }
 
-    private static boolean refreshStorageMenuEntries(HandledScreen<?> handledScreen) {
-        List<Slot> slots = handledScreen.getScreenHandler().slots;
+    private static boolean refreshStorageMenuEntries(AbstractContainerScreen<?> handledScreen) {
+        List<Slot> slots = handledScreen.getMenu().slots;
         int containerSlotCount = Math.max(0, slots.size() - PLAYER_INVENTORY_SLOTS);
         List<VaultMenuEntry> discoveredEntries = new ArrayList<>();
 
         for (int i = 0; i < containerSlotCount; i++) {
-            VaultMenuEntry menuEntry = inspectVaultMenuItem(slots.get(i).getStack());
+            VaultMenuEntry menuEntry = inspectVaultMenuItem(slots.get(i).getItem());
             if (menuEntry != null) {
                 discoveredEntries.add(menuEntry);
             }
@@ -705,13 +704,13 @@ public final class VaultStorageManager {
         return true;
     }
 
-    private static Slot findVaultMenuSlot(HandledScreen<?> handledScreen, int vaultNumber) {
-        List<Slot> slots = handledScreen.getScreenHandler().slots;
+    private static Slot findVaultMenuSlot(AbstractContainerScreen<?> handledScreen, int vaultNumber) {
+        List<Slot> slots = handledScreen.getMenu().slots;
         int containerSlotCount = Math.max(0, slots.size() - PLAYER_INVENTORY_SLOTS);
 
         for (int i = 0; i < containerSlotCount; i++) {
             Slot slot = slots.get(i);
-            VaultMenuEntry menuEntry = inspectVaultMenuItem(slot.getStack());
+            VaultMenuEntry menuEntry = inspectVaultMenuItem(slot.getItem());
             if (menuEntry != null && menuEntry.vaultNumber() == vaultNumber) {
                 return slot;
             }
@@ -725,7 +724,7 @@ public final class VaultStorageManager {
             return null;
         }
 
-        int displayedVaultNumber = extractVaultNumber(stack.getName().getString());
+        int displayedVaultNumber = extractVaultNumber(stack.getHoverName().getString());
         if (displayedVaultNumber <= 0) {
             displayedVaultNumber = extractVaultNumber(readLoreText(stack));
         }
@@ -736,8 +735,8 @@ public final class VaultStorageManager {
         int vaultNumber = resolveStorageMenuVaultNumber(displayedVaultNumber);
         String price = extractPurchasePrice(stack);
         String legendLevelRequirement = extractLegendLevelRequirement(stack);
-        boolean unlocked = stack.isOf(Items.BARREL) || isUnlockedVaultIcon(stack);
-        boolean locked = !unlocked && (stack.isOf(Items.CHEST) || !price.isBlank());
+        boolean unlocked = stack.is(Items.BARREL) || isUnlockedVaultIcon(stack);
+        boolean locked = !unlocked && (stack.is(Items.CHEST) || !price.isBlank());
         if (!unlocked && !locked) {
             return null;
         }
@@ -753,12 +752,12 @@ public final class VaultStorageManager {
     }
 
     private static String extractPurchasePrice(ItemStack stack) {
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) {
             return "";
         }
 
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             Matcher matcher = PURCHASE_PRICE_PATTERN.matcher(line.getString());
             if (matcher.find()) {
                 return matcher.group(1).trim();
@@ -769,12 +768,12 @@ public final class VaultStorageManager {
     }
 
     private static String extractLegendLevelRequirement(ItemStack stack) {
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) {
             return "";
         }
 
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             String text = line.getString().trim();
             if (LEGEND_LEVEL_PATTERN.matcher(text).find()) {
                 return text;
@@ -784,7 +783,7 @@ public final class VaultStorageManager {
         return "";
     }
 
-    private static void processVisibleVaultScreen(MinecraftClient client, HandledScreen<?> handledScreen) {
+    private static void processVisibleVaultScreen(Minecraft client, AbstractContainerScreen<?> handledScreen) {
         if (handledScreen == null || !isVaultScreen(handledScreen, -1)) {
             resetTrackedVault();
             return;
@@ -796,7 +795,7 @@ public final class VaultStorageManager {
         }
 
         List<ItemStack> currentStacks = readVaultContents(handledScreen);
-        Object currentScreen = client.currentScreen;
+        Object currentScreen = client.gui.screen();
         if (currentScreen != trackedVaultScreen || vaultNumber != trackedVaultNumber) {
             trackedVaultScreen = currentScreen;
             trackedVaultNumber = vaultNumber;
@@ -827,8 +826,8 @@ public final class VaultStorageManager {
                 nextVaultToLoad = vaultNumber + 1;
                 cooldownTicks = NEXT_COMMAND_DELAY_TICKS;
                 if (client.player != null) {
-                    client.player.closeHandledScreen();
-                    client.player.sendMessage(Text.literal("[LegendsAddon] Cached vault " + vaultNumber + "."), false);
+                    client.player.closeContainer();
+                    client.player.sendSystemMessage(Component.literal("[LegendsAddon] Cached vault " + vaultNumber + "."));
                 }
             }
         }
@@ -838,10 +837,10 @@ public final class VaultStorageManager {
         int rows = Math.max(1, (int) Math.ceil(stacks.size() / 9.0D));
         SNAPSHOTS.put(vaultNumber, new VaultSnapshot(vaultNumber, rows, copyStacks(stacks)));
         persistedSnapshotsHydrated = true;
-        saveSnapshots(MinecraftClient.getInstance());
+        saveSnapshots(Minecraft.getInstance());
     }
 
-    public static void refreshVisibleVaultSnapshot(HandledScreen<?> handledScreen) {
+    public static void refreshVisibleVaultSnapshot(AbstractContainerScreen<?> handledScreen) {
         if (handledScreen == null || !isVaultScreen(handledScreen, -1)) {
             return;
         }
@@ -852,7 +851,7 @@ public final class VaultStorageManager {
         }
 
         List<ItemStack> stacks = readVaultContents(handledScreen);
-        ensureSnapshotsLoaded(MinecraftClient.getInstance());
+        ensureSnapshotsLoaded(Minecraft.getInstance());
         trackedVaultScreen = handledScreen;
         trackedVaultStacks = stacks;
         trackedVaultNumber = vaultNumber;
@@ -863,7 +862,7 @@ public final class VaultStorageManager {
         lastStatus = "Cached vault " + vaultNumber + ".";
     }
 
-    private static void startLoadAll(MinecraftClient client) {
+    private static void startLoadAll(Minecraft client) {
         if (client == null || client.player == null) {
             return;
         }
@@ -881,10 +880,10 @@ public final class VaultStorageManager {
         trackedVaultScreen = null;
         resetTrackedVault();
         lastStatus = "Loading vaults...";
-        client.player.sendMessage(Text.literal("[LegendsAddon] Loading vaults " + getRangeLabel() + "."), false);
+        client.player.sendSystemMessage(Component.literal("[LegendsAddon] Loading vaults " + getRangeLabel() + "."));
     }
 
-    private static void finishLoading(MinecraftClient client, String message) {
+    private static void finishLoading(Minecraft client, String message) {
         loadingAll = false;
         requestedVault = -1;
         nextVaultToLoad = 1;
@@ -892,7 +891,7 @@ public final class VaultStorageManager {
         cooldownTicks = 0;
         lastStatus = message;
         if (client.player != null) {
-            client.player.sendMessage(Text.literal("[LegendsAddon] " + message), false);
+            client.player.sendSystemMessage(Component.literal("[LegendsAddon] " + message));
         }
         if (shouldAutoOpenBrowserAfterLoad()) {
             openBrowser(client);
@@ -917,16 +916,16 @@ public final class VaultStorageManager {
         trackedVaultStacks = List.of();
     }
 
-    private static void sendVaultCommand(MinecraftClient client, int vaultNumber) {
-        if (client.getNetworkHandler() == null) {
+    private static void sendVaultCommand(Minecraft client, int vaultNumber) {
+        if (client.getConnection() == null) {
             stopLoading("No network handler.");
             return;
         }
 
-        client.getNetworkHandler().sendChatCommand("pv " + vaultNumber);
+        client.getConnection().sendCommand("pv " + vaultNumber);
     }
 
-    private static void returnToBrowser(MinecraftClient client, HandledScreen<?> handledScreen) {
+    private static void returnToBrowser(Minecraft client, AbstractContainerScreen<?> handledScreen) {
         if (client == null || !VaultBrowserWidget.isEnabledGlobal()) {
             return;
         }
@@ -939,9 +938,9 @@ public final class VaultStorageManager {
         openBrowser(client);
     }
 
-    private static void sendStatusMessage(MinecraftClient client, String message) {
+    private static void sendStatusMessage(Minecraft client, String message) {
         if (client != null && client.player != null) {
-            client.player.sendMessage(Text.literal("[LegendsAddon] " + message), false);
+            client.player.sendSystemMessage(Component.literal("[LegendsAddon] " + message));
         }
     }
 
@@ -950,11 +949,11 @@ public final class VaultStorageManager {
         pendingBrowserStatusMessage = statusMessage == null ? "" : statusMessage;
     }
 
-    private static boolean isStorageMenuScreen(HandledScreen<?> handledScreen) {
+    private static boolean isStorageMenuScreen(AbstractContainerScreen<?> handledScreen) {
         return handledScreen.getTitle().getString().toLowerCase(Locale.ROOT).contains(STORAGE_MENU_TITLE);
     }
 
-    private static boolean isVaultScreen(HandledScreen<?> handledScreen, int expectedVault) {
+    private static boolean isVaultScreen(AbstractContainerScreen<?> handledScreen, int expectedVault) {
         String title = handledScreen.getTitle().getString().toLowerCase(Locale.ROOT);
         if (title.contains(STORAGE_MENU_TITLE) || !title.contains(VAULT_KEYWORD)) {
             return false;
@@ -968,13 +967,13 @@ public final class VaultStorageManager {
         return parsed == expectedVault;
     }
 
-    private static int countUnlockedVaultIcons(HandledScreen<?> handledScreen) {
+    private static int countUnlockedVaultIcons(AbstractContainerScreen<?> handledScreen) {
         int unlocked = 0;
-        List<Slot> slots = handledScreen.getScreenHandler().slots;
+        List<Slot> slots = handledScreen.getMenu().slots;
         int containerSlotCount = Math.max(0, slots.size() - PLAYER_INVENTORY_SLOTS);
 
         for (int i = 0; i < containerSlotCount; i++) {
-            if (isUnlockedVaultIcon(slots.get(i).getStack())) {
+            if (isUnlockedVaultIcon(slots.get(i).getItem())) {
                 unlocked++;
             }
         }
@@ -986,11 +985,11 @@ public final class VaultStorageManager {
         if (stack.isEmpty()) {
             return false;
         }
-        if (stack.isOf(Items.BARREL)) {
+        if (stack.is(Items.BARREL)) {
             return true;
         }
 
-        int vaultNumber = extractVaultNumber(stack.getName().getString());
+        int vaultNumber = extractVaultNumber(stack.getHoverName().getString());
         if (vaultNumber <= 0) {
             vaultNumber = extractVaultNumber(readLoreText(stack));
         }
@@ -999,17 +998,17 @@ public final class VaultStorageManager {
             return false;
         }
 
-        String combined = (stack.getName().getString() + " " + readLoreText(stack)).toLowerCase(Locale.ROOT);
+        String combined = (stack.getHoverName().getString() + " " + readLoreText(stack)).toLowerCase(Locale.ROOT);
         return combined.contains("/pv " + vaultNumber) || combined.contains("click to open");
     }
 
-    private static List<ItemStack> readVaultContents(HandledScreen<?> handledScreen) {
-        List<Slot> slots = handledScreen.getScreenHandler().slots;
+    private static List<ItemStack> readVaultContents(AbstractContainerScreen<?> handledScreen) {
+        List<Slot> slots = handledScreen.getMenu().slots;
         int containerSlotCount = Math.max(0, slots.size() - PLAYER_INVENTORY_SLOTS);
         List<ItemStack> stacks = new ArrayList<>(containerSlotCount);
 
         for (int i = 0; i < containerSlotCount; i++) {
-            stacks.add(slots.get(i).getStack().copy());
+            stacks.add(slots.get(i).getItem().copy());
         }
 
         return stacks;
@@ -1029,7 +1028,7 @@ public final class VaultStorageManager {
         }
 
         for (int i = 0; i < left.size(); i++) {
-            if (!ItemStack.areEqual(left.get(i), right.get(i))) {
+            if (!ItemStack.matches(left.get(i), right.get(i))) {
                 return false;
             }
         }
@@ -1038,13 +1037,13 @@ public final class VaultStorageManager {
     }
 
     private static String readLoreText(ItemStack stack) {
-        LoreComponent lore = stack.get(DataComponentTypes.LORE);
+        ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) {
             return "";
         }
 
         StringBuilder builder = new StringBuilder();
-        for (Text line : lore.lines()) {
+        for (Component line : lore.lines()) {
             if (builder.length() > 0) {
                 builder.append(' ');
             }
@@ -1138,8 +1137,8 @@ public final class VaultStorageManager {
     }
 
     private static Path getCustomNamesPath() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.runDirectory == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameDirectory == null) {
             return null;
         }
         return AddonConfigPaths.configFile(client, VAULT_NAMES_FILE);
@@ -1202,8 +1201,8 @@ public final class VaultStorageManager {
     }
 
     private static Path getRangeSettingsPath() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.runDirectory == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameDirectory == null) {
             return null;
         }
         return AddonConfigPaths.configFile(client, VAULT_SETTINGS_FILE);
@@ -1218,13 +1217,13 @@ public final class VaultStorageManager {
         return trimmed.length() > 30 ? trimmed.substring(0, 30).trim() : trimmed;
     }
 
-    private static void ensureSnapshotsLoaded(MinecraftClient client) {
+    private static void ensureSnapshotsLoaded(Minecraft client) {
         ensurePersistedSnapshotsLoaded();
         if (persistedSnapshotsHydrated || PERSISTED_SNAPSHOTS.isEmpty()) {
             return;
         }
 
-        RegistryWrapper.WrapperLookup registries = getRegistries(client);
+        HolderLookup.Provider registries = getRegistries(client);
         if (registries == null) {
             return;
         }
@@ -1292,14 +1291,14 @@ public final class VaultStorageManager {
         }
     }
 
-    private static void saveSnapshots(MinecraftClient client) {
+    private static void saveSnapshots(Minecraft client) {
         Path path = getSnapshotsPath();
         if (path == null) {
             return;
         }
 
         if (!SNAPSHOTS.isEmpty()) {
-            RegistryWrapper.WrapperLookup registries = getRegistries(client);
+            HolderLookup.Provider registries = getRegistries(client);
             if (registries == null) {
                 return;
             }
@@ -1335,8 +1334,8 @@ public final class VaultStorageManager {
         }
     }
 
-    private static List<String> encodeStacks(List<ItemStack> stacks, RegistryWrapper.WrapperLookup registries, int vaultNumber) {
-        DynamicOps<NbtElement> ops = registries.getOps(NbtOps.INSTANCE);
+    private static List<String> encodeStacks(List<ItemStack> stacks, HolderLookup.Provider registries, int vaultNumber) {
+        DynamicOps<Tag> ops = registries.createSerializationContext(NbtOps.INSTANCE);
         List<String> encodedStacks = new ArrayList<>(stacks.size());
 
         for (int slot = 0; slot < stacks.size(); slot++) {
@@ -1359,33 +1358,33 @@ public final class VaultStorageManager {
         return encodedStacks;
     }
 
-    private static ItemStack prepareStackForPersistence(ItemStack stack, RegistryWrapper.WrapperLookup registries) {
+    private static ItemStack prepareStackForPersistence(ItemStack stack, HolderLookup.Provider registries) {
         ItemStack copy = stack.copy();
-        RegistryEntryLookup<Enchantment> enchantments = registries.getOptional(RegistryKeys.ENCHANTMENT).orElse(null);
+        HolderGetter<Enchantment> enchantments = registries.lookup(Registries.ENCHANTMENT).orElse(null);
         if (enchantments == null) {
             return copy;
         }
 
-        rebindEnchantments(copy, DataComponentTypes.ENCHANTMENTS, enchantments);
-        rebindEnchantments(copy, DataComponentTypes.STORED_ENCHANTMENTS, enchantments);
+        rebindEnchantments(copy, DataComponents.ENCHANTMENTS, enchantments);
+        rebindEnchantments(copy, DataComponents.STORED_ENCHANTMENTS, enchantments);
         return copy;
     }
 
     private static void rebindEnchantments(
             ItemStack stack,
-            ComponentType<ItemEnchantmentsComponent> componentType,
-            RegistryEntryLookup<Enchantment> enchantmentLookup
+            DataComponentType<ItemEnchantments> componentType,
+            HolderGetter<Enchantment> enchantmentLookup
     ) {
-        ItemEnchantmentsComponent current = stack.get(componentType);
+        ItemEnchantments current = stack.get(componentType);
         if (current == null || current.isEmpty()) {
             return;
         }
 
-        ItemEnchantmentsComponent.Builder rebound = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
+        ItemEnchantments.Mutable rebound = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         boolean droppedEntry = false;
-        for (RegistryEntry<Enchantment> enchantment : current.getEnchantments()) {
-            RegistryEntry<Enchantment> activeEntry = enchantment.getKey()
-                    .flatMap(enchantmentLookup::getOptional)
+        for (Holder<Enchantment> enchantment : current.keySet()) {
+            Holder<Enchantment> activeEntry = enchantment.unwrapKey()
+                    .flatMap(enchantmentLookup::get)
                     .orElse(null);
             if (activeEntry == null) {
                 droppedEntry = true;
@@ -1394,19 +1393,19 @@ public final class VaultStorageManager {
             rebound.set(activeEntry, current.getLevel(enchantment));
         }
 
-        stack.set(componentType, rebound.build());
+        stack.set(componentType, rebound.toImmutable());
         if (droppedEntry) {
-            stack.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+            stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         }
     }
 
     private static String encodeStack(
             ItemStack stack,
-            DynamicOps<NbtElement> ops,
+            DynamicOps<Tag> ops,
             int vaultNumber,
             int slotIndex
     ) {
-        DataResult<NbtElement> result = ItemStack.CODEC.encodeStart(ops, stack);
+        DataResult<Tag> result = ItemStack.CODEC.encodeStart(ops, stack);
         return result.resultOrPartial(error ->
                         LegendsAddon.LOGGER.warn(
                                 "[LegendsAddon] Failed to encode cached vault {} slot {}: {}",
@@ -1414,31 +1413,31 @@ public final class VaultStorageManager {
                                 slotIndex,
                                 error
                         ))
-                .map(NbtElement::toString)
+                .map(Tag::toString)
                 .orElse("");
     }
 
     private static ItemStack createDisplayFallback(ItemStack source) {
         ItemStack fallback = new ItemStack(source.getItem(), source.getCount());
-        fallback.copy(DataComponentTypes.CUSTOM_NAME, source);
-        fallback.copy(DataComponentTypes.ITEM_NAME, source);
-        fallback.copy(DataComponentTypes.LORE, source);
-        fallback.copy(DataComponentTypes.ITEM_MODEL, source);
-        fallback.copy(DataComponentTypes.CUSTOM_MODEL_DATA, source);
-        fallback.copy(DataComponentTypes.DYED_COLOR, source);
-        fallback.copy(DataComponentTypes.TRIM, source);
-        fallback.copy(DataComponentTypes.EQUIPPABLE, source);
-        fallback.copy(DataComponentTypes.PROFILE, source);
-        fallback.copy(DataComponentTypes.MAX_DAMAGE, source);
-        fallback.copy(DataComponentTypes.DAMAGE, source);
-        if (source.hasGlint()) {
-            fallback.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        fallback.copyFrom(DataComponents.CUSTOM_NAME, source);
+        fallback.copyFrom(DataComponents.ITEM_NAME, source);
+        fallback.copyFrom(DataComponents.LORE, source);
+        fallback.copyFrom(DataComponents.ITEM_MODEL, source);
+        fallback.copyFrom(DataComponents.CUSTOM_MODEL_DATA, source);
+        fallback.copyFrom(DataComponents.DYED_COLOR, source);
+        fallback.copyFrom(DataComponents.TRIM, source);
+        fallback.copyFrom(DataComponents.EQUIPPABLE, source);
+        fallback.copyFrom(DataComponents.PROFILE, source);
+        fallback.copyFrom(DataComponents.MAX_DAMAGE, source);
+        fallback.copyFrom(DataComponents.DAMAGE, source);
+        if (source.hasFoil()) {
+            fallback.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         }
         return fallback;
     }
 
-    private static List<ItemStack> decodeStacks(List<String> encodedStacks, RegistryWrapper.WrapperLookup registries, int vaultNumber) {
-        DynamicOps<NbtElement> ops = registries.getOps(NbtOps.INSTANCE);
+    private static List<ItemStack> decodeStacks(List<String> encodedStacks, HolderLookup.Provider registries, int vaultNumber) {
+        DynamicOps<Tag> ops = registries.createSerializationContext(NbtOps.INSTANCE);
         List<ItemStack> decodedStacks = new ArrayList<>(encodedStacks == null ? 0 : encodedStacks.size());
         if (encodedStacks == null) {
             return decodedStacks;
@@ -1453,7 +1452,7 @@ public final class VaultStorageManager {
             }
 
             try {
-                NbtElement element = StringNbtReader.readCompound(encodedStack);
+                Tag element = TagParser.parseCompoundFully(encodedStack);
                 ItemStack stack = ItemStack.CODEC.parse(ops, element)
                         .resultOrPartial(error -> LegendsAddon.LOGGER.warn("[LegendsAddon] Failed to decode cached vault {} slot {}: {}", vaultNumber, slotIndex, error))
                         .orElse(ItemStack.EMPTY);
@@ -1467,25 +1466,25 @@ public final class VaultStorageManager {
         return decodedStacks;
     }
 
-    private static RegistryWrapper.WrapperLookup getRegistries(MinecraftClient client) {
+    private static HolderLookup.Provider getRegistries(Minecraft client) {
         if (client == null) {
             return null;
         }
 
-        if (client.world != null) {
-            return client.world.getRegistryManager();
+        if (client.level != null) {
+            return client.level.registryAccess();
         }
 
-        if (client.getNetworkHandler() != null) {
-            return client.getNetworkHandler().getRegistryManager();
+        if (client.getConnection() != null) {
+            return client.getConnection().registryAccess();
         }
 
         return null;
     }
 
     private static Path getSnapshotsPath() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.runDirectory == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.gameDirectory == null) {
             return null;
         }
         return AddonConfigPaths.configFile(client, VAULT_SNAPSHOTS_FILE);

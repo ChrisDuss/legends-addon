@@ -1,12 +1,11 @@
 package legends.ultra.cool.addons.data;
 
-import net.minecraft.client.MinecraftClient;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 
 public final class AddonConfigPaths {
     private static final String CONFIG_DIR = "config";
@@ -25,31 +24,31 @@ public final class AddonConfigPaths {
     }
 
     public static Path configFile(String fileName) {
-        return configFile(MinecraftClient.getInstance(), fileName);
+        return configFile(Minecraft.getInstance(), fileName);
     }
 
-    public static Path configFile(MinecraftClient client, String fileName) {
+    public static Path configFile(Minecraft client, String fileName) {
         Path newPath = configDirectory(client).resolve(fileName);
         migrateLegacyFile(client, fileName, newPath);
         return newPath;
     }
 
     public static void migrateKnownLegacyFiles() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         for (String fileName : KNOWN_LEGACY_FILES) {
             configFile(client, fileName);
         }
     }
 
-    private static Path configDirectory(MinecraftClient client) {
+    private static Path configDirectory(Minecraft client) {
         return rootConfigDirectory(client).resolve(ADDON_CONFIG_DIR);
     }
 
-    private static Path rootConfigDirectory(MinecraftClient client) {
-        return client.runDirectory.toPath().resolve(CONFIG_DIR);
+    private static Path rootConfigDirectory(Minecraft client) {
+        return client.gameDirectory.toPath().resolve(CONFIG_DIR);
     }
 
-    private static void migrateLegacyFile(MinecraftClient client, String fileName, Path newPath) {
+    private static void migrateLegacyFile(Minecraft client, String fileName, Path newPath) {
         Path legacyPath = rootConfigDirectory(client).resolve(fileName);
         if (!Files.isRegularFile(legacyPath) || Files.exists(newPath)) {
             return;

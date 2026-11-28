@@ -1,45 +1,45 @@
 package legends.ultra.cool.addons.util;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import legends.ultra.cool.addons.data.WidgetConfigManager;
 import legends.ultra.cool.addons.hud.widget.otherTypes.NameplateWidget;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 public final class MultilineLabelRenderer {
     private static final String CFG = "Nameplates";
     private static final Identifier NAMEPLATE_BORDER =
-            Identifier.of("legends-addon", "textures/gui/nameplate_border_grayscaled.png");
+            Identifier.fromNamespaceAndPath("legends-addon", "textures/gui/nameplate_border_grayscaled.png");
 
     private MultilineLabelRenderer() {
     }
 
     public static boolean render(
-            Text nameText,
-            Text statsText,
-            Vec3d pos,
+            Component nameText,
+            Component statsText,
+            Vec3 pos,
             double health,
             double maxHealth,
-            MatrixStack matrices,
-            OrderedRenderCommandQueue queue,
+            PoseStack matrices,
+            SubmitNodeCollector queue,
             int light
     ) {
         if (pos == null) {
             return false;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.textRenderer == null || client.getEntityRenderDispatcher().camera == null) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.font == null || client.getEntityRenderDispatcher().camera == null) {
             return false;
         }
 
@@ -59,8 +59,8 @@ public final class MultilineLabelRenderer {
         float g = ((argb >>> 8) & 0xFF) / 255f;
         float b = (argb & 0xFF) / 255f;
 
-        TextRenderer textRenderer = client.textRenderer;
-        int lineHeight = textRenderer.fontHeight + 1;
+        Font textRenderer = client.font;
+        int lineHeight = textRenderer.lineHeight + 1;
         float rowGap = 0f;
         float barHeight = 10f;
         float barOuterPadX = 3f;
@@ -72,17 +72,17 @@ public final class MultilineLabelRenderer {
         int padX = 4;
         int padY = 3;
 
-        OrderedText orderedName = showName ? nameText.asOrderedText() : null;
-        OrderedText orderedStats = showStats ? statsText.asOrderedText() : null;
-        OrderedText progressText = null;
+        FormattedCharSequence orderedName = showName ? nameText.getVisualOrderText() : null;
+        FormattedCharSequence orderedStats = showStats ? statsText.getVisualOrderText() : null;
+        FormattedCharSequence progressText = null;
 
-        int nameWidth = orderedName != null ? textRenderer.getWidth(orderedName) : 0;
-        int statsWidth = orderedStats != null ? textRenderer.getWidth(orderedStats) : 0;
+        int nameWidth = orderedName != null ? textRenderer.width(orderedName) : 0;
+        int statsWidth = orderedStats != null ? textRenderer.width(orderedStats) : 0;
 
         float progress = maxHealth <= 0.0 ? 0.0f : (float) (health / maxHealth);
         progress = Math.max(0.0f, Math.min(1.0f, progress));
         if (showBar) {
-            progressText = Text.literal(Math.round(progress * 100f) + "%").asOrderedText();
+            progressText = Component.literal(Math.round(progress * 100f) + "%").getVisualOrderText();
         }
 
         float contentWidth = Math.max(nameWidth, statsWidth);
@@ -144,14 +144,14 @@ public final class MultilineLabelRenderer {
             statsY = currentY;
         }
 
-        matrices.push();
+        matrices.pushPose();
         matrices.translate(pos.x, pos.y + yOffset, pos.z);
-        matrices.multiply(client.getEntityRenderDispatcher().camera.getRotation());
+        matrices.mulPose(client.getEntityRenderDispatcher().camera.rotation());
         matrices.scale(0.025f * scale, -0.025f * scale, 0.025f * scale);
 
-        RenderLayer borderLayer = RenderLayers.text(NAMEPLATE_BORDER);
-        queue.submitCustom(matrices, borderLayer, (entry, vertexConsumer) -> {
-            Matrix4f matrix = entry.getPositionMatrix();
+        RenderType borderLayer = RenderTypes.text(NAMEPLATE_BORDER);
+        queue.submitCustomGeometry(matrices, borderLayer, (entry, vertexConsumer) -> {
+            Matrix4f matrix = entry.pose();
             drawNineSlice(
                     vertexConsumer,
                     matrix,
@@ -176,9 +176,9 @@ public final class MultilineLabelRenderer {
             final float finalBarY = barY;
             final float finalBarWidth = barWidth;
             final float finalFillWidth = fillWidth;
-            RenderLayer barLayer = RenderLayers.textBackground();
-            queue.submitCustom(matrices, barLayer, (entry, vertexConsumer) -> {
-                Matrix4f matrix = entry.getPositionMatrix();
+            RenderType barLayer = RenderTypes.textBackground();
+            queue.submitCustomGeometry(matrices, barLayer, (entry, vertexConsumer) -> {
+                Matrix4f matrix = entry.pose();
                 drawBar(
                         vertexConsumer,
                         matrix,
@@ -213,7 +213,7 @@ public final class MultilineLabelRenderer {
                     nameY,
                     orderedName,
                     false,
-                    TextRenderer.TextLayerType.NORMAL,
+                    Font.DisplayMode.NORMAL,
                     light,
                     0xFFFFFFFF,
                     0x00FFFFFF,
@@ -224,22 +224,22 @@ public final class MultilineLabelRenderer {
         if (showBar && progressText != null) {
             float progressTextX = barX + (barWidth / 2f);
             float progressTextY = barY + (barHeight / 2f) + progressTextScale;
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(progressTextX, progressTextY, 0f);
             matrices.scale(progressTextScale, progressTextScale, 1f);
             queue.submitText(
                     matrices,
-                    -(textRenderer.getWidth(progressText) / 2f),
-                    -(textRenderer.fontHeight / 2f),
+                    -(textRenderer.width(progressText) / 2f),
+                    -(textRenderer.lineHeight / 2f),
                     progressText,
                     false,
-                    TextRenderer.TextLayerType.POLYGON_OFFSET,
+                    Font.DisplayMode.POLYGON_OFFSET,
                     light,
                     0xFFFFFFFF,
                     0x00FFFFFF,
                     0x00FFFFFF
             );
-            matrices.pop();
+            matrices.popPose();
         }
 
         if (showStats) {
@@ -249,7 +249,7 @@ public final class MultilineLabelRenderer {
                     statsY,
                     orderedStats,
                     false,
-                    TextRenderer.TextLayerType.NORMAL,
+                    Font.DisplayMode.NORMAL,
                     light,
                     0xFFFFFFFF,
                     0x00FFFFFF,
@@ -257,11 +257,11 @@ public final class MultilineLabelRenderer {
             );
         }
 
-        matrices.pop();
+        matrices.popPose();
         return true;
     }
 
-    private static boolean hasVisibleText(Text text) {
+    private static boolean hasVisibleText(Component text) {
         return text != null && !text.getString().isBlank();
     }
 
@@ -273,12 +273,12 @@ public final class MultilineLabelRenderer {
             float r, float g, float b, float a,
             int light
     ) {
-        vertexConsumer.vertex(matrix, x, y, z);
-        vertexConsumer.texture(u, v);
-        vertexConsumer.color(r, g, b, a);
-        vertexConsumer.overlay(OverlayTexture.DEFAULT_UV);
-        vertexConsumer.light(light);
-        vertexConsumer.normal(0f, 1f, 0f);
+        vertexConsumer.addVertex(matrix, x, y, z);
+        vertexConsumer.setUv(u, v);
+        vertexConsumer.setColor(r, g, b, a);
+        vertexConsumer.setOverlay(OverlayTexture.NO_OVERLAY);
+        vertexConsumer.setLight(light);
+        vertexConsumer.setNormal(0f, 1f, 0f);
     }
 
     private static void quad(
@@ -303,11 +303,11 @@ public final class MultilineLabelRenderer {
             int argb,
             int light
     ) {
-        vertexConsumer.vertex(matrix, x, y, z);
-        vertexConsumer.color(argb);
-        vertexConsumer.overlay(OverlayTexture.DEFAULT_UV);
-        vertexConsumer.light(light);
-        vertexConsumer.normal(0f, 1f, 0f);
+        vertexConsumer.addVertex(matrix, x, y, z);
+        vertexConsumer.setColor(argb);
+        vertexConsumer.setOverlay(OverlayTexture.NO_OVERLAY);
+        vertexConsumer.setLight(light);
+        vertexConsumer.setNormal(0f, 1f, 0f);
     }
 
     private static void quadSolid(

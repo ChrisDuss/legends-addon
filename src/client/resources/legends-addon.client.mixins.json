@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "legends.ultra.cool.addons.mixin.client",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "client": [
     "ChatHudMixin",
     "ClientPlayerInteractionManagerMixin",
@@ -23,7 +23,8 @@
     "ItemStackTooltipMixin",
     "KeyboardInputDialogueLockMixin",
     "LivingEntityStatusMixin",
-    "MinecraftClientInputMixin",
+    "MinecraftInputMixin",
+    "MannequinDescriptionInvoker",
     "ScreenTooltipMixin",
     "ServerResourcePackLoaderMixin",
     "SystemAudioMixin"

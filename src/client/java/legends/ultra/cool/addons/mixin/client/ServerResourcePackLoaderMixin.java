@@ -1,9 +1,9 @@
 package legends.ultra.cool.addons.mixin.client;
 
 import legends.ultra.cool.addons.resource.ServerResourcePackCache;
-import net.minecraft.client.resource.server.PackStateChangeCallback;
-import net.minecraft.client.resource.server.ServerResourcePackLoader;
-import net.minecraft.client.resource.server.ServerResourcePackManager;
+import net.minecraft.client.resources.server.DownloadedPackSource;
+import net.minecraft.client.resources.server.PackLoadFeedback;
+import net.minecraft.client.resources.server.ServerPackManager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,37 +13,37 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.UUID;
 
-@Mixin(ServerResourcePackLoader.class)
+@Mixin(DownloadedPackSource.class)
 public abstract class ServerResourcePackLoaderMixin {
     @Shadow
     @Final
-    private static PackStateChangeCallback DEBUG_PACK_STATE_CHANGE_CALLBACK;
+    private static PackLoadFeedback LOG_ONLY_FEEDBACK;
 
     @Shadow
-    PackStateChangeCallback packStateChangeCallback;
+    PackLoadFeedback packFeedback;
 
     @Shadow
     @Final
-    ServerResourcePackManager manager;
+    ServerPackManager manager;
 
-    @Inject(method = "remove", at = @At("HEAD"))
+    @Inject(method = "popPack", at = @At("HEAD"))
     private void legends$onServerResourcePackRemoved(UUID id, CallbackInfo ci) {
         ServerResourcePackCache.onPackRemoved(id);
     }
 
-    @Inject(method = "removeAll", at = @At("HEAD"))
+    @Inject(method = "popAll", at = @At("HEAD"))
     private void legends$onAllServerResourcePacksRemoved(CallbackInfo ci) {
         ServerResourcePackCache.onAllPacksRemoved();
     }
 
-    @Inject(method = "clear", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "cleanupAfterDisconnect", at = @At("HEAD"), cancellable = true)
     private void legends$onServerResourcePackLoaderCleared(CallbackInfo ci) {
         if (ServerResourcePackCache.shouldPreserveOnClientDisconnect()) {
             ServerResourcePackCache.packsToRemoveOnClientDisconnect().forEach(id ->
-                    ((ServerResourcePackLoader) (Object) this).remove(id)
+                    ((DownloadedPackSource) (Object) this).popPack(id)
             );
-            packStateChangeCallback = DEBUG_PACK_STATE_CHANGE_CALLBACK;
-            manager.resetAcceptanceStatus();
+            packFeedback = LOG_ONLY_FEEDBACK;
+            manager.resetPromptStatus();
             ci.cancel();
             return;
         }

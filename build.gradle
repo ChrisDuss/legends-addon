@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 }
 
@@ -27,11 +27,6 @@ repositories {
 			includeGroup "maven.modrinth"
 		}
 	}
-	maven { url "https://maven.shedaniel.me/" }
-	maven {
-		name = "Jared's Maven"
-		url = "https://maven.blamejared.com/"
-	}
 }
 
 loom {
@@ -49,17 +44,14 @@ loom {
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	modApi "dev.architectury:architectury-fabric:19.0.1"
-	modApi "me.shedaniel.cloth:cloth-config-fabric:21.11.153"
 
-	modCompileOnly "maven.modrinth:${project.modmenu_project_id}:${project.modmenu_version_id}"
-	modCompileOnly "mezz.jei:jei-${project.minecraft_version}-common-api-intermediary:${project.jei_version}"
+	clientCompileOnly "maven.modrinth:${project.modmenu_project_id}:${project.modmenu_version_id}"
+	clientCompileOnly "maven.modrinth:jei:${project.jei_version_id}"
 }
 
 processResources {
@@ -73,7 +65,7 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
 }
 
 java {
@@ -82,8 +74,8 @@ java {
 	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
@@ -119,15 +111,16 @@ publishing {
 def MODRINTH_MODS_DIR = System.getenv("LEGENDS_MODRINTH_MODS")
 
 tasks.register("devDeploy", Copy) {
-	dependsOn "remapJar"
+	dependsOn "jar"
 
-	from(tasks.remapJar) {
+	from(tasks.jar) {
 		rename { "${project.name}-${project.version}.jar" }
 	}
 
-	if (MODRINTH_MODS_DIR == null || MODRINTH_MODS_DIR.trim().isEmpty()) {
-		throw new GradleException("Set LEGENDS_MODRINTH_MODS to your Modrinth instance mods folder.")
-	}
-
-	into(MODRINTH_MODS_DIR)
+	into(providers.provider {
+		if (MODRINTH_MODS_DIR == null || MODRINTH_MODS_DIR.isBlank()) {
+			throw new GradleException("Set LEGENDS_MODRINTH_MODS to your Modrinth instance mods folder.")
+		}
+		MODRINTH_MODS_DIR
+	})
 }

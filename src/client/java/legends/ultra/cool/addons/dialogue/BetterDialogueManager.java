@@ -1,12 +1,11 @@
 package legends.ultra.cool.addons.dialogue;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-
 import java.util.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.LivingEntity;
 
 public class BetterDialogueManager {
     private static final int POST_DIALOGUE_HOLD_TICKS = 40;
@@ -18,7 +17,7 @@ public class BetterDialogueManager {
     private int finishedAtTick = -1;
     private boolean dialogueDone = false;
 
-    public boolean renderDialogueText(DrawContext ctx, MinecraftClient client, Text text, int x, int y, int maxWidth, int textColor, boolean autoNext) {
+    public boolean renderDialogueText(GuiGraphicsExtractor ctx, Minecraft client, Component text, int x, int y, int maxWidth, int textColor, boolean autoNext) {
         if (text == null) return false;
 
         String textS = text.getString();
@@ -30,14 +29,14 @@ public class BetterDialogueManager {
         int progressionIndex = dialogueProgression;
         String subText = textS.substring(0, Math.min(textS.length(), progressionIndex));
 
-        text = Text.literal(subText);
+        text = Component.literal(subText);
 
-        List<OrderedText> lines = client.textRenderer.wrapLines(text, maxWidth);
+        List<FormattedCharSequence> lines = client.font.split(text, maxWidth);
 
-        int lineHeight = client.textRenderer.fontHeight + 2;
+        int lineHeight = client.font.lineHeight + 2;
         for (int i = 0; i < lines.size(); i++) {
-            ctx.drawText(
-                    client.textRenderer,
+            ctx.text(
+                    client.font,
                     lines.get(i),
                     x,
                     y + 10 + i * lineHeight,
@@ -66,7 +65,7 @@ public class BetterDialogueManager {
         return dialogueDone;
     }
 
-    public boolean skipOrAdvance(MinecraftClient client) {
+    public boolean skipOrAdvance(Minecraft client) {
         DialogueQueue dialogue = getActiveDialogue();
         if (dialogue == null || dialogue.getMessage() == null) {
             return false;
@@ -85,7 +84,7 @@ public class BetterDialogueManager {
         return true;
     }
 
-    public void addQueue(String speakerName, int targetEntityId, LivingEntity npc, Text dialogue) {
+    public void addQueue(String speakerName, int targetEntityId, LivingEntity npc, Component dialogue) {
         queue.offer(new DialogueQueue(speakerName, targetEntityId, npc, dialogue));
     }
 
@@ -119,11 +118,11 @@ public class BetterDialogueManager {
         dialogueDone = false;
     }
 
-    private static int getCurrentTick(MinecraftClient client) {
-        if (client == null || client.inGameHud == null) {
+    private static int getCurrentTick(Minecraft client) {
+        if (client == null || client.gui == null) {
             return 0;
         }
 
-        return client.inGameHud.getTicks();
+        return client.gui.hud.getGuiTicks();
     }
 }
