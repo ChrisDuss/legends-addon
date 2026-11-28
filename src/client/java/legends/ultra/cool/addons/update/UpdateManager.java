@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 
 public final class UpdateManager {
     private static final String MANIFEST_URL =
-            "https://raw.githubusercontent.com/ChrisDuss/legends-addon-1.21.11/main/update-26.2.json";
+            "https://raw.githubusercontent.com/ChrisDuss/legends-addon/blob/26.2/update.json";
     private static final String MOD_JAR_PREFIX = "legends-addon";
     private static final Pattern SHA256_PATTERN = Pattern.compile("^[a-fA-F0-9]{64}$");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
@@ -164,7 +164,7 @@ public final class UpdateManager {
         UpdateManifest manifest = availableManifest;
         String url = manifest == null ? "" : safeTrim(manifest.releasePage());
         if (url.isBlank()) {
-            url = "https://github.com/ChrisDuss/legends-addon-1.21.11/releases";
+            url = "https://github.com/ChrisDuss/legends-addon/releases";
         }
         Util.getPlatform().openUri(url);
     }

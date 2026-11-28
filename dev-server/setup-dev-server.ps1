@@ -1,5 +1,5 @@
 param(
-    [string]$MinecraftVersion = "1.21.11",
+    [string]$MinecraftVersion = "26.2",
     [switch]$ForceDownload,
     [switch]$ForceRebuild
 )
