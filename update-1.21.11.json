@@ -1,8 +1,8 @@
 {
   "version": "1.6.2",
   "minecraftVersion": "26.2",
-  "jarName": "legends-addon-26.2.jar",
-  "downloadUrl": "https://github.com/ChrisDuss/legends-addon-1.21.11/releases/download/v1.6.1/legends-addon-1.6.1.jar",
-  "sha256": "f09f71e9bc11c365d5c701073edcd51132e6505d657a6e29eb4b987617a1165a",
+  "jarName": "legends-addon-1.6.2.jar",
+  "downloadUrl": "https://github.com/ChrisDuss/legends-addon-1.21.11/releases/download/v1.6.2/legends-addon-1.6.2.jar",
+  "sha256": "sha256:135b005a75664ddb32deba7f220da99ad1b15a9feb1460399e5087ddb42adc45",
   "releasePage": "https://github.com/ChrisDuss/legends-addon-1.21.11/releases"
 }
